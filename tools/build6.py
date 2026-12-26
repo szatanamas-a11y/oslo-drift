@@ -29,9 +29,13 @@ band=cov&(y>.93)&(y<1.045)&(ax<.2); th_=np.arctan2(x,z-.012); K_=np.arange(-3.14
 for a0 in K_: # wysokość, na której skóra przechodzi w tkaninę
     s_=band&(np.abs(th_-a0)<.04); yy_=y[s_]; sk_=skin[s_]; rd_=red[s_]; c_=np.linspace(.94,1.04,101); hh.append(c_[np.argmin([(sk_&(yy_<q)).sum()+(rd_&(yy_>q)).sum() for q in c_])])
 BF=lambda a:np.stack([np.ones_like(a)]+[fn(k*a) for k in(1,2,3) for fn in(np.cos,np.sin)],-1); cf=np.linalg.lstsq(BF(K_),np.array(hh),rcond=None)[0]; cf[2::2]=0; edge=BF(th_)@cf; print('góra spodenek przód/bok/tył',[round(float((BF(np.array([q]))@cf)[0]),3) for q in(0,1.57,3.14)])
-dy=y-edge; near=band&(np.abs(dy)<.017); good=band&(np.abs(dy)>.017)&(np.abs(dy)<.045); up=near&(dy>=0); dn=near&(dy<0); fill(up,good&(dy>0)&skin); fill(dn,good&(dy<0)&red&(R>.4))
-tick=band&(dy>.017)&(~skin)&(y<1.035); fill(tick,band&(dy>.017)&skin)
-tex*=(1-.45*np.exp(-((dy-.0006)/.0011)**2)*band)[...,None]; tex*=(1-.30*np.exp(-((dy+.022)/.0009)**2)*(band&(dy<0)))[...,None]
+# pas na jednej wysokości dookoła: tkanina i skóra przemalowane do poziomu LV
+LV=.978; dO=y-edge; dy=y-LV; zone=cov&(y>.925)&(y<1.05)&(ax<.2); okS=zone&(dO>.016)&skin&(y<1.045); okF=zone&(dO<-.016)&red&(R>.4)
+toS=zone&(dy>=0)&(~(okS&(dO>.020))); toF=zone&(dy<0)&(~(okF&(dO<-.020))); src=tex.copy()
+def fill2(mask,sr,s): # kolor z najbliższego dobrego miejsca o tym samym kącie, uśredniony
+    T=cKDTree(pos[sr]*np.array([1,.6,1])); C=src[sr]; d,i=T.query(pos[mask]*np.array([1,.6,1]),k=48); w=np.exp(-(d/s)**2)+1e-9; tex[mask]=(C[i]*w[...,None]).sum(1)/w.sum(1,keepdims=True)
+fill2(toS&(y<1.04),okS,.012); fill2(toF,okF,.012); print('pas: skóra px',toS.sum(),'tkanina px',toF.sum())
+tex*=(1-.50*np.exp(-((dy-.0005)/.0012)**2)*zone)[...,None]; tex*=(1-.30*np.exp(-((dy+.022)/.0009)**2)*zone)[...,None]; tex*=(1-.13*np.exp(-np.clip(dy,0,1)/.005)*(zone&(dy>0)))[...,None]
 # nogawka: równa krawędź na wysokości .742, bez różowej poświaty
 le=cov&(y>.70)&(y<.79)&(ax<.25); hb=[]; 
 for q in np.linspace(.71,.77,61): hb.append((le&skin&(y>q)).sum()+(le&red&(y<q)).sum())
@@ -49,12 +53,16 @@ ii=nd.distance_transform_edt(~cov,return_distances=False,return_indices=True); t
 # ---- siatka: zespolone wierzchołki do normalnych i sąsiedztwa
 _,ix,inv=np.unique(np.round(v,5),axis=0,return_index=True,return_inverse=True); inv=inv.ravel(); V=v[ix]; F=inv[f]; fn=np.cross(V[F[:,1]]-V[F[:,0]],V[F[:,2]]-V[F[:,0]])
 _E=np.concatenate([F[:,[0,1]],F[:,[1,2]],F[:,[2,0]]]); _A=coo_matrix((np.ones(len(_E)),(_E[:,0],_E[:,1])),(len(V),len(V))); _A=((_A+_A.T)>0).astype(float); _D=1/np.asarray(_A.sum(1)).ravel()[:,None]
-e_=BF(np.arctan2(V[:,0],V[:,2]-.012))@cf # guzki po paskach: punkt odstający od otoczenia wraca na jego promień
-for _ in range(3):
-    q_=np.where((np.abs(V[:,0])<.2)&(np.abs(V[:,1]-e_)<.030))[0]; T_=cKDTree(V[q_]); ro=np.hypot(V[q_,0],V[q_,2]-.012); md=np.array([np.median(ro[s]) for s in T_.query_ball_point(V[q_],.016)]); kk=np.where(ro>md+.0012,(md+.0006)/ro,1.); V[q_,0]*=kk; V[q_,2]=(V[q_,2]-.012)*kk+.012
+# pod gumką gładka powierzchnia: promień r(kąt, wysokość) z ciała nad i pod starą krawędzią, bez guzków i uskoku
+from scipy.interpolate import RBFInterpolator
+th2=np.arctan2(V[:,0],V[:,2]-.012); e_=BF(th2)@cf; dv=V[:,1]-e_; hipz=(np.abs(V[:,0])<.2)&(np.abs(dv)<.075); ro=np.hypot(V[:,0],V[:,2]-.012); key=lambda a,h:np.stack([.15*np.cos(a),.15*np.sin(a),h],1)
+sp=hipz&(np.abs(dv)>.024); rf=RBFInterpolator(key(th2[sp],V[sp,1]),ro[sp],neighbors=90,smoothing=2e-6,kernel='thin_plate_spline'); bd=np.where(hipz&(np.abs(dv)<.034))[0]; wb=1-ss(.018,.034,np.abs(dv[bd])); fit=rf(key(th2[bd],V[bd,1])); print('guzki: największa korekta mm',round(float(np.abs((fit-ro[bd])*wb).max()*1000),1))
+rn=ro[bd]+(fit-ro[bd])*wb-.0012*ss(-.0010,.0030,V[bd,1]-LV)*wb; V[bd,0]=np.sin(th2[bd])*rn; V[bd,2]=np.cos(th2[bd])*rn+.012
+h_=.004; ra=(rf(key(th2[bd]+h_/.15,V[bd,1]))-rf(key(th2[bd]-h_/.15,V[bd,1])))/(2*h_/.15); ry=(rf(key(th2[bd],V[bd,1]+h_))-rf(key(th2[bd],V[bd,1]-h_)))/(2*h_); er=np.stack([np.sin(th2[bd]),0*fit,np.cos(th2[bd])],1); et=np.stack([np.cos(th2[bd]),0*fit,-np.sin(th2[bd])],1); nf=er-et*(ra/fit)[:,None]-ry[:,None]*np.array([0,1.,0]); nf/=np.linalg.norm(nf,axis=1,keepdims=True)
 fn=np.cross(V[F[:,1]]-V[F[:,0]],V[F[:,2]]-V[F[:,0]]); Nw=np.zeros_like(V)
 for k in range(3): np.add.at(Nw,F[:,k],fn)
 Nw/=np.maximum(np.linalg.norm(Nw,axis=1,keepdims=True),1e-12)
+Nw[bd]=Nw[bd]*(1-wb[:,None])+nf*wb[:,None]; Nw[bd]/=np.linalg.norm(Nw[bd],axis=1,keepdims=True)
 c=tex[uv[:,1].astype(int).clip(0,N_-1),uv[:,0].astype(int).clip(0,N_-1)]; cw=np.zeros_like(V); np.add.at(cw,inv,c); cw/=np.bincount(inv)[:,None]
 x,y,z=V.T; ax=np.abs(x); r_,g_,b_=cw.T; redw=(r_>2.0*g_)&(r_>.22)
 E=np.concatenate([F[:,[0,1]],F[:,[1,2]],F[:,[2,0]]]); A=coo_matrix((np.ones(len(E)),(E[:,0],E[:,1])),(len(V),len(V))); A=((A+A.T)>0).astype(float); D=1/np.asarray(A.sum(1)).ravel(); smooth=lambda q,n:[q:=(.5*q+.5*D*(A@q)) for _ in range(n)][-1]
