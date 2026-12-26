@@ -19,7 +19,7 @@ export const SPEC = {
   primary: 2.667, final: 3.0,
   muF: 1.62,
   muFGrip: 1.86, muGrip: 2.1, // tył bez driftu: trzyma mocniej niż przód, motocykl jedzie jak po szynach
-  torque, top: 10300, up: 9300, dn: 5200, idle: 1600, quick: 1, lat: 14.8, boost: 0.55, tc: 1, sh: 0.33,
+  torque, top: 10300, up: 9300, dn: 5200, idle: 1600, quick: 1, lat: 14.8, boost: 0.55, tc: 1, sh: 0.33, push: 0.72,
   muSlide: 1.14,        // tył po zerwaniu przyczepności: wyraźna nadsterowność
 };
 
@@ -28,7 +28,7 @@ export const PANIGALE = {
   ...SPEC, mass: 262, wheelbase: 1.44, a: 0.735, b: 0.705, inertia: 66, rWheel: 0.312,
   gears: [2.714, 2.118, 1.789, 1.524, 1.364, 1.25], primary: 1.8, final: 2.5625, vmax: 280 / 3.6,
   torque: rpm => rpm > 14600 ? 0 : 62 + 59 * Math.sin(clamp((rpm / 1000 - 1.5) / 9.5, 0, 1) * Math.PI / 2) - 2.2 * Math.max(0, rpm / 1000 - 12) ** 2,
-  top: 14700, up: 13600, dn: 8200, idle: 1800, quick: 1.45, lat: 16.2, boost: 0.35, tc: 0.2, sh: 0.10,
+  top: 14700, up: 13600, dn: 8200, idle: 1800, quick: 1.45, lat: 16.2, boost: 0.35, tc: 0.2, sh: 0.10, push: 1,
 };
 
 function torque(rpm) {                       // 37 Nm przy 7000, 32 kW przy 9000
@@ -89,7 +89,7 @@ export class BikePhysics {
     // Mocny hamulec blokuje tylne koło: na wprost ogon lekko pływa, w skręcie wyjeżdża bokiem.
     // Puszczenie hamulca kończy uślizg, a dodanie gazu w tym momencie przechodzi w drift.
     const lock = this.grounded && this.up < 0.1 && !this.donut && input.gas < 0.3 ? clamp((input.brake - 0.45) / 0.35, 0, 1) * clamp((speed - 3.5) / 4, 0, 1) * (vL > 0 ? 1 : 0) : 0;
-    if (!this.sliding && this.skid > 0.25 && Math.abs(this.beta) > 0.2 && input.gas > 0.4 && input.brake < 0.3 && speed > 6 && turning) { this.sliding = true; this.kick = 0.15; this.calmT = 0; this.kickDir = Math.sign(this.steer); this.cue++; }
+    if (!this.sliding && this.skid > 0.25 && Math.abs(this.beta) > 0.1 && input.gas > 0.3 && speed > 6 && turning) { this.sliding = true; this.kick = 0.15; this.calmT = 0; this.kickDir = Math.sign(this.steer); this.cue++; }
     // lądowanie: motocykl siada na zawieszeniu, a tył na chwilę wyjeżdża bokiem i sam wraca
     this.sitT += dt; if (this.sitT > 0.38 || !this.grounded) this.sit = damp(this.sit, 0, this.grounded ? 3.4 : 12, dt);
     if (this.sit > 0.3 && Math.abs(this.steer) > 0.2) this.sitS = -Math.sign(this.steer);
@@ -106,7 +106,7 @@ export class BikePhysics {
       this.ctrT = opp && !this.donut ? this.ctrT + dt : this.ctrT > 0.12 && ab < 0.14 ? this.ctrT : 0;
       if (this.ctrT > 0.12 && ab < 0.12 && !this.donut) { this.sliding = false; this.ctrT = 0; } // kontra złapała motocykl: znów trzyma się drogi
       this.calmT = this.kick < 0.05 && ab < 0.12 && this.donut < 0.2 ? this.calmT + dt : 0;
-      if (this.offT > 0.55 || this.calmT > 0.35 || (speed < 4.5 && !turning) || !this.grounded && this.air > 0.4) this.sliding = false;
+      if (this.offT > 0.55 || this.calmT > 0.35 || (Math.abs(this.steer) < 0.12 && ab < 0.12 && this.kick < 0.05 && !this.donut) || (speed < 4.5 && !turning) || !this.grounded && this.air > 0.4) this.sliding = false;
     }
     // Kółka w miejscu: pełne wychylenie i gaz w drifcie. Najpierw drift się zacieśnia i gubi prędkość,
     // potem motocykl kręci się wokół przedniego koła, które prawie stoi.
@@ -200,16 +200,24 @@ export class BikePhysics {
         // Kontra: tor od razu skręca za gałką, kąt uślizgu zależy od siły kontry.
         // Lekka kontra podtrzymuje uślizg, pełna szybko go prostuje i oddaje przyczepność.
         const ctr = clamp(-into * 2, 0, 1) * this.slide * this.loose;
-        if (ctr > 0) { const aN = (ay * Math.cos(beta) - ax * Math.sin(beta) - this.steer * 17) * ctr; ay -= aN * Math.cos(beta); ax += aN * Math.sin(beta); }
+        if (ctr > 0) { const aN = (ay * Math.cos(beta) - ax * Math.sin(beta) - this.steer * (15 + 9 * this.throttle)) * ctr; ay -= aN * Math.cos(beta); ax += aN * Math.sin(beta); }
         const want = dir * clamp((into > 0 ? 0.10 + 0.96 * into ** 0.7 : 0.10 + 0.36 * clamp(-into * 4, 0, 1) - 0.95 * clamp((-into - 0.55) / 0.3, 0, 1)) * hold, -0.5, 1.06);
         const path = clamp((ay * Math.cos(beta) - ax * Math.sin(beta)) / speed, -1.6, 1.6);
         const rT = path - clamp((want - beta) * 5.2, -2.6, 2.6);
         ar += (rT - this.r) * (21 * this.slide + 30 * ctr);
+        // Gaz w poślizgu prowadzi motocykl: im więcej gazu i skrętu, tym ciaśniej idzie tor, a prędkość rośnie zamiast spadać.
+        const gasT = this.throttle * this.slide * this.loose * clamp((speed - 13.5) / 5, 0, 1) * (1 - this.donut), inn = clamp(into, 0, 1);
+        if (gasT > 0.01) {
+          const cb = Math.cos(beta), sb = Math.sin(beta), aN = ay * cb - ax * sb, aT = ax * cb + ay * sb;
+          const wN = this.steer * (13 + 11 * this.throttle) * clamp(inn * 3, 0, 1) - dir * 5 * Math.min(1, Math.abs(beta) * 1.6), kN = gasT * clamp(inn * 4, 0, 1), fN = -dir * 6 * Math.abs(sb) * gasT * (1 - clamp(inn * 4, 0, 1)) * (1 - ctr);
+          const wT = S.push * lerp(6.5, 2.6, inn) * (1 - 0.8 * clamp(speed / S.vmax, 0, 1) ** 2) * (vL > S.vmax ? 0 : 1) - input.brake * 9, dN = (wN - aN) * kN + fN, dT = (wT - aT) * gasT;
+          ax += dT * cb - dN * sb; ay += dT * sb + dN * cb;
+        }
         // boczny ciąg tylnego koła zacieśnia łuk, uślizg zjada prędkość
-        const turn = -dir * this.slide * clamp(into + 0.35, 0, 1) * (5.8 + 3.2 * full) * (1 - ctr);
+        const turn = -dir * this.slide * clamp(into + 0.35, 0, 1) * (5.8 + 3.2 * full) * (1 - ctr) * (1 - gasT);
         ax -= turn * Math.sin(beta) * -1 * 0.6; ay += turn * Math.cos(beta);
         // pełna gałka: uślizg mocno zjada prędkość, promień maleje aż do kółka
-        const scrub = 7.5 * (1 - 0.55 * clamp((speed - 10) / 6, 0, 1)) * full * clamp(into * 3, 0, 1) * this.throttle * this.loose / speed; ax -= vL * scrub; ay -= vS * scrub;
+        const scrub = 7.5 * (1 - 0.55 * clamp((speed - 10) / 6, 0, 1)) * full * clamp(into * 3, 0, 1) * this.throttle * this.loose * (1 - gasT) / speed; ax -= vL * scrub; ay -= vS * scrub;
       }
 
       if (this.skid > 0.02 || this.sitT < 1.5) {

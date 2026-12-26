@@ -29,13 +29,19 @@ band=cov&(y>.93)&(y<1.045)&(ax<.2); th_=np.arctan2(x,z-.012); K_=np.arange(-3.14
 for a0 in K_: # wysokość, na której skóra przechodzi w tkaninę
     s_=band&(np.abs(th_-a0)<.04); yy_=y[s_]; sk_=skin[s_]; rd_=red[s_]; c_=np.linspace(.94,1.04,101); hh.append(c_[np.argmin([(sk_&(yy_<q)).sum()+(rd_&(yy_>q)).sum() for q in c_])])
 BF=lambda a:np.stack([np.ones_like(a)]+[fn(k*a) for k in(1,2,3) for fn in(np.cos,np.sin)],-1); cf=np.linalg.lstsq(BF(K_),np.array(hh),rcond=None)[0]; cf[2::2]=0; edge=BF(th_)@cf; print('góra spodenek przód/bok/tył',[round(float((BF(np.array([q]))@cf)[0]),3) for q in(0,1.57,3.14)])
-# pas na jednej wysokości dookoła: tkanina i skóra przemalowane do poziomu LV
-LV=.978; dO=y-edge; dy=y-LV; zone=cov&(y>.925)&(y<1.05)&(ax<.2); okS=zone&(dO>.016)&skin&(y<1.045); okF=zone&(dO<-.016)&red&(R>.4)
+# linia pasa po biodrach: przód wcięty (.948), boki .992, tył 1.000
+LV=lambda a:.983-.026*np.cos(a)-.009*np.cos(2*a)
+dO=y-edge; dy=y-LV(th_); zone=cov&(y>.915)&(y<1.05)&(ax<.2); okS=zone&(dO>.016)&skin&(y<1.045); okF=zone&(dO<-.016)&red&(R>.4)
 toS=zone&(dy>=0)&(~(okS&(dO>.020))); toF=zone&(dy<0)&(~(okF&(dO<-.020))); src=tex.copy()
 def fill2(mask,sr,s): # kolor z najbliższego dobrego miejsca o tym samym kącie, uśredniony
     T=cKDTree(pos[sr]*np.array([1,.6,1])); C=src[sr]; d,i=T.query(pos[mask]*np.array([1,.6,1]),k=48); w=np.exp(-(d/s)**2)+1e-9; tex[mask]=(C[i]*w[...,None]).sum(1)/w.sum(1,keepdims=True)
 fill2(toS&(y<1.04),okS,.012); fill2(toF,okF,.012); print('pas: skóra px',toS.sum(),'tkanina px',toF.sum())
 tex*=(1-.50*np.exp(-((dy-.0005)/.0012)**2)*zone)[...,None]; tex*=(1-.30*np.exp(-((dy+.022)/.0009)**2)*zone)[...,None]; tex*=(1-.13*np.exp(-np.clip(dy,0,1)/.005)*(zone&(dy>0)))[...,None]
+# prostowniki grzbietu: wałki po obu stronach kręgosłupa, rowek pośrodku i cień z boku
+ERX=lambda yy:.031+.10*(yy-1.0)
+eb=(cov&skin&(z<-.01)&(y>.96)&(y<1.16)&(ax<.12))|(zone&(dy>=0)&(z<-.01)); cx_=ERX(y); gro=np.exp(-(x/.015)**2); col=np.exp(-((ax-cx_)/.020)**2); lat=np.exp(-((ax-cx_-.036)/.020)**2); vz=ss(1.0,1.02,y)
+bk=cov&skin&(z<.02)&(y>.985)&(y<1.09); src=tex.copy(); q_=np.argwhere(bk); T=cKDTree(pos[bk][::5]); C=src[bk][::5]; d,i=T.query(pos[bk],k=60); w=np.exp(-(d/.010)**2)+1e-9; tex[bk]=(C[i]*w[...,None]).sum(1)/w.sum(1,keepdims=True) # skóra pleców bez śladów i linii
+tex=np.where(eb[...,None],tex*(1-.17*gro-.06*lat+.04*col)[...,None]*np.stack([1+0*gro,1-.10*gro-.05*lat,1-.14*gro-.07*lat],-1),tex)
 # nogawka: równa krawędź na wysokości .742, bez różowej poświaty
 le=cov&(y>.70)&(y<.79)&(ax<.25); hb=[]; 
 for q in np.linspace(.71,.77,61): hb.append((le&skin&(y>q)).sum()+(le&red&(y<q)).sum())
@@ -51,14 +57,42 @@ hem=np.nan_to_num(np.exp(-((y-HY-.016)/.0009)**2)*.35)*(cov&red&(ax<.25)&(y<.80)
 # brzegi wysepek faktury rozciągnięte, żeby mipmapy nie łapały tła
 ii=nd.distance_transform_edt(~cov,return_distances=False,return_indices=True); tex=np.where(cov[...,None],tex,tex[ii[0],ii[1]])
 # ---- siatka: zespolone wierzchołki do normalnych i sąsiedztwa
+def subdiv(v,uv,f,sel): # zagęszczenie: krawędzie wybranych trójkątów dzielone na pół, środek wypchnięty na krzywiznę
+    _,i_,q=np.unique(np.round(v,5),axis=0,return_index=True,return_inverse=True); q=q.ravel(); P=v[i_]; g_=q[f]; n_=np.cross(P[g_[:,1]]-P[g_[:,0]],P[g_[:,2]]-P[g_[:,0]]); N=np.zeros_like(P)
+    for k in range(3): np.add.at(N,g_[:,k],n_)
+    N/=np.maximum(np.linalg.norm(N,axis=1,keepdims=True),1e-12); N=N[q]; ek=lambda a,b:tuple(sorted((q[a],q[b]))); cut={ek(t[k],t[(k+1)%3]) for t in f[sel] for k in range(3)}
+    V_,U_=list(v),list(uv); mid={}; out=[]
+    def M(a,b):
+        k=(min(a,b),max(a,b))
+        if k not in mid:
+            d=v[b]-v[a]; L_=np.linalg.norm(d); h=np.clip(d@(N[b]-N[a])/8,-.12*L_,.12*L_)*(N[a]@N[b]>.35); m_=N[a]+N[b]; mid[k]=len(V_); V_.append((v[a]+v[b])/2+h*m_/max(np.linalg.norm(m_),1e-9)); U_.append((uv[a]+uv[b])/2)
+        return mid[k]
+    for t in f:
+        s=[ek(t[k],t[(k+1)%3]) in cut for k in range(3)]; a,b_,c_=t; n=sum(s)
+        if n==0: out.append((a,b_,c_)); continue
+        if n==3: x_,y_,z_=M(a,b_),M(b_,c_),M(c_,a); out+=[(a,x_,z_),(x_,b_,y_),(z_,y_,c_),(x_,y_,z_)]; continue
+        while not (s[0] and not s[2]): t=np.roll(t,-1); s=s[1:]+s[:1]
+        a,b_,c_=t; x_=M(a,b_)
+        if n==1: out+=[(a,x_,c_),(x_,b_,c_)]
+        else: y_=M(b_,c_); out+=[(x_,b_,y_),(a,x_,y_),(a,y_,c_)]
+    return np.array(V_),np.array(U_),np.array(out)
+_c=v[f].mean(1); _e=np.linalg.norm(v[f]-v[np.roll(f,1,1)],axis=2).max(1); v,uv,f=subdiv(v,uv,f,((_c[:,1]>.735)&(_c[:,1]<1.06)&(np.abs(_c[:,0])<.21))|((_e>.013)&(_c[:,1]>.33)&(_c[:,1]<1.47)&(np.abs(_c[:,0])<.60))); print('po zagęszczeniu',len(v),len(f))
+_c=v[f].mean(1); v,uv,f=subdiv(v,uv,f,(_c[:,1]>.985)&(_c[:,1]<1.10)&(np.abs(_c[:,0])<.10)&(_c[:,2]<-.02)&(tex[uv[f].mean(1)[:,1].astype(int).clip(0,N_-1),uv[f].mean(1)[:,0].astype(int).clip(0,N_-1),1]>.3)); print('plecy',len(v),len(f))
 _,ix,inv=np.unique(np.round(v,5),axis=0,return_index=True,return_inverse=True); inv=inv.ravel(); V=v[ix]; F=inv[f]; fn=np.cross(V[F[:,1]]-V[F[:,0]],V[F[:,2]]-V[F[:,0]])
 _E=np.concatenate([F[:,[0,1]],F[:,[1,2]],F[:,[2,0]]]); _A=coo_matrix((np.ones(len(_E)),(_E[:,0],_E[:,1])),(len(V),len(V))); _A=((_A+_A.T)>0).astype(float); _D=1/np.asarray(_A.sum(1)).ravel()[:,None]
 # pod gumką gładka powierzchnia: promień r(kąt, wysokość) z ciała nad i pod starą krawędzią, bez guzków i uskoku
 from scipy.interpolate import RBFInterpolator
 th2=np.arctan2(V[:,0],V[:,2]-.012); e_=BF(th2)@cf; dv=V[:,1]-e_; hipz=(np.abs(V[:,0])<.2)&(np.abs(dv)<.075); ro=np.hypot(V[:,0],V[:,2]-.012); key=lambda a,h:np.stack([.15*np.cos(a),.15*np.sin(a),h],1)
 sp=hipz&(np.abs(dv)>.024); rf=RBFInterpolator(key(th2[sp],V[sp,1]),ro[sp],neighbors=90,smoothing=2e-6,kernel='thin_plate_spline'); bd=np.where(hipz&(np.abs(dv)<.034))[0]; wb=1-ss(.018,.034,np.abs(dv[bd])); fit=rf(key(th2[bd],V[bd,1])); print('guzki: największa korekta mm',round(float(np.abs((fit-ro[bd])*wb).max()*1000),1))
-rn=ro[bd]+(fit-ro[bd])*wb-.0012*ss(-.0010,.0030,V[bd,1]-LV)*wb; V[bd,0]=np.sin(th2[bd])*rn; V[bd,2]=np.cos(th2[bd])*rn+.012
+rn=ro[bd]+(fit-ro[bd])*wb-.0012*ss(-.0010,.0030,V[bd,1]-LV(th2[bd]))*wb; V[bd,0]=np.sin(th2[bd])*rn; V[bd,2]=np.cos(th2[bd])*rn+.012
 h_=.004; ra=(rf(key(th2[bd]+h_/.15,V[bd,1]))-rf(key(th2[bd]-h_/.15,V[bd,1])))/(2*h_/.15); ry=(rf(key(th2[bd],V[bd,1]+h_))-rf(key(th2[bd],V[bd,1]-h_)))/(2*h_); er=np.stack([np.sin(th2[bd]),0*fit,np.cos(th2[bd])],1); et=np.stack([np.cos(th2[bd]),0*fit,-np.sin(th2[bd])],1); nf=er-et*(ra/fit)[:,None]-ry[:,None]*np.array([0,1.,0]); nf/=np.linalg.norm(nf,axis=1,keepdims=True)
+ey=ss(.955,.995,V[:,1])*ss(1.20,1.12,V[:,1])*ss(-.010,-.045,V[:,2])*(np.abs(V[:,0])<.12); axv=np.abs(V[:,0]); cxv=ERX(V[:,1]); er_=(.0052*np.exp(-((axv-cxv)/.020)**2)-.0042*np.exp(-(V[:,0]/.015)**2)-.0018*np.exp(-((axv-cxv-.036)/.020)**2))*ey
+jr=cKDTree(pos[cov&red&(y>1.03)][::7]).query(V)[0]; er_*=ss(.004,.012,jr) # kurtka zostaje bez zmian
+V[:,2]-=er_; wk=(ss(.985,1.0,V[:,1])*ss(1.12,1.10,V[:,1])*(V[:,2]<-.005)*(np.abs(V[:,0])<.13)*ss(.003,.010,jr))[:,None]
+for _ in range(14): V=V+wk*.6*(_D*(_A@V)-V); V=V-wk*.61*(_D*(_A@V)-V)
+wc=(np.exp(-(V[:,0]/.020)**2)*(V[:,2]<-.02)*ss(.775,.800,V[:,1])*ss(.965,.945,V[:,1]))[:,None]; wa=(hipz*0+(np.abs(V[:,0])<.2)*(V[:,1]>.755)*(V[:,1]<.945))[:,None]*.35
+for _ in range(16): V=V+wc*.6*(_D*(_A@V)-V) # gładki rowek szwu z tyłu
+for _ in range(4): V=V+wa*.5*(_D*(_A@V)-V); V=V-wa*.52*(_D*(_A@V)-V)
 fn=np.cross(V[F[:,1]]-V[F[:,0]],V[F[:,2]]-V[F[:,0]]); Nw=np.zeros_like(V)
 for k in range(3): np.add.at(Nw,F[:,k],fn)
 Nw/=np.maximum(np.linalg.norm(Nw,axis=1,keepdims=True),1e-12)
@@ -71,7 +105,8 @@ out=dict(V=V,F=F,N=Nw,hair=hair,c=cw,inv=inv,f=f); np.savez_compressed('/tmp/cla
 # ---- wagi: 0 biodra 1 klatka 2,3 ramię 4,5 przedramię 6,7 udo 8,9 łydka 10 głowa 11,12 stopa 13-15 kucyk
 n=len(V); W=np.zeros((n,16)); I=np.arange(n); side=(x<0).astype(int)
 arm=ss(.118,.215,ax+.10*(y-1.388))*ss(1.262,1.315,y); fore=ss(JT['el'][0]-.045,JT['el'][0]+.045,ax)
-u=(JT['hip'][1]-y)+.42*z; th=ss(-.055,.085,u)*ss(-.004,.034,ax+.6*np.clip(JT['hip'][1]-.07-y,0,1)); shn=ss(-.060,.060,JT['knee'][1]-y); ft=ss(-.030,.035,JT['ankle'][1]+.012-y)
+u=(JT['hip'][1]-y)+.42*z; th=ss(-.055,.085,u)*ss(-.004,.034,ax+.6*np.clip(JT['hip'][1]-.07-y,0,1)); th=th*ss(-.004,-.070,y-LV(np.arctan2(x,z-.012))) # pas trzyma się bioder, nie uda
+shn=ss(-.060,.060,JT['knee'][1]-y); ft=ss(-.030,.035,JT['ankle'][1]+.012-y)
 ch=ss(-.075,.085,y-1.045); hd=ss(1.480,1.535,y)
 legs=th*(1-ch); W[I,6+side]=legs*(1-shn); W[I,8+side]=legs*shn*(1-ft); W[I,11+side]=legs*shn*ft
 W[:,0]=(1-ch)*(1-th); W[:,1]=ch*(1-arm)*(1-hd); W[:,10]=ch*(1-arm)*hd; W[I,2+side]+=ch*arm*(1-fore); W[I,4+side]+=ch*arm*fore
@@ -88,7 +123,7 @@ for sg in(-1,1):
     for k in np.unique(bn[s_]): q=s_&(bn==k); e0=ax[q].min(); w2=(np.sign(x)==sg)&(bn==k)&(z>.03); ed[w2]=ax[w2]-e0
 pol=tor*(z>.03)*(ed>-.012)*(1-ss(0,.085,ed))*ss(1.33,1.08,y); slv=jk*isarm*ss(.17,.24,ax)*(1-ss(.58,.62,ax)); JK=np.stack([puf,fl,pol,slv],1); JK=np.clip(np.stack([smooth(JK[:,k],2) for k in range(4)],1),0,1); JK[belly|blk]=0
 # połysk: kask, skóra kurtki, buty, spodenki, skóra ciała, włosy
-rough=np.full(n,.52); rough[redw&(y>1.04)]=.40; rough[(cw.max(1)<.2)&(y<.40)]=.42; rough[redw&(y<1.03)]=.66; rough[(cw.max(1)<.2)&(y>1.2)&(y<1.45)&(ax<.08)&(z>.05)]=.85; sk=(r_>.45)&(~redw)&(g_>.5*r_)&(y<1.25); rough[sk]=.55; rough=smooth(rough,1); rough[hair]=.60; hl=(y>1.525)&(~hair)&(cw.max(1)<.2); rough[hl]=.20
+rough=np.full(n,.52); rough[redw&(y>1.04)]=.40; rough[(cw.max(1)<.2)&(y<.40)]=.42; rough[redw&(y<1.03)]=.27; rough[(cw.max(1)<.2)&(y>1.2)&(y<1.45)&(ax<.08)&(z>.05)]=.85; sk=(r_>.45)&(~redw)&(g_>.5*r_)&(y<1.25); rough[sk]=.55; rough=smooth(rough,1); rough[hair]=.60; hl=(y>1.525)&(~hair)&(cw.max(1)<.2); rough[hl]=.20
 # cienie zagłębień
 occ_o=V+Nw*.022; T=cKDTree(V); dd,ii=T.query(occ_o,k=12); beh=(((V[ii]-occ_o[:,None])*Nw[:,None]).sum(-1)>-.004)&(dd<.05); ao=np.clip(1-.055*beh.sum(1),.4,1); ao=smooth(ao,3)
 # dłonie rysuje gra; włosy oddzielone od kurtki
@@ -99,7 +134,8 @@ gN=np.stack([np.gradient(gz,gx[0,1]-gx[0,0],axis=1),np.gradient(gz,gy[1,0]-gy[0,
 pr=np.argmin(np.linalg.norm(v-np.array([.075,1.22,-.10]),axis=1)); k0,n0_=len(v),len(V); ng=gz.size # kolor z gładkiego miejsca pleców
 V=np.concatenate([V,np.stack([gx,gy,gz],-1).reshape(-1,3)]); Nw=np.concatenate([Nw,gN]); wg=np.zeros((ng,16)); wg[:,1]=1; W=np.concatenate([W,wg]); jp=np.zeros((ng,4)); JK=np.concatenate([JK,jp]); rough=np.concatenate([rough,np.full(ng,.45)]); ao=np.concatenate([ao,np.full(ng,.75)]); inv=np.concatenate([inv,n0_+np.arange(ng)]); uv=np.concatenate([uv,np.repeat(uv[pr:pr+1],ng,0)]); v=np.concatenate([v,np.zeros((ng,3))]); f=np.concatenate([f,gF+k0])
 used=np.unique(f); mp=np.full(len(v),-1); mp[used]=np.arange(len(used)); f=mp[f]; iv=inv[used]; uu=uv[used]
-bi=np.argsort(-W[iv],1)[:,:4]; bw=np.take_along_axis(W[iv],bi,1); bw/=bw.sum(1,keepdims=True)
+bi=np.argsort(-W[iv],1)[:,:4]; bw=np.take_along_axis(W[iv],bi,1); assert len(iv)<65536
+bw/=bw.sum(1,keepdims=True)
 bq=(bw*255).round(); bq[:,0]+=255-bq.sum(1); assert (bq.sum(1)==255).all() and bq.min()>=0
 b=lambda a:base64.b64encode(np.ascontiguousarray(a).tobytes()).decode(); bio=io.BytesIO(); Image.fromarray((tex.clip(0,1)*255).astype(np.uint8)).save(bio,'JPEG',quality=88); Image.fromarray((tex.clip(0,1)*255).astype(np.uint8)).save('shots/tex6.png')
 m=np.stack([np.zeros(len(iv)),np.zeros(len(iv)),rough[iv],ao[iv]],1); assert len(iv)<65536
