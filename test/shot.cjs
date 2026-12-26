@@ -1,0 +1,10 @@
+// node test/shot.cjs <nazwa> <skrypt js w kontekście strony> [w h dpr tier]
+const {chromium}=require('playwright');const http=require('http'),fs=require('fs'),path=require('path');
+(async()=>{const root=path.join(__dirname,'..');const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==='/'?'index.html':q.url.split('?')[0]);fs.readFile(f,(e,d)=>{if(e){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':{'.html':'text/html','.js':'text/javascript'}[path.extname(f)]||'text/plain'});r.end(d)})}).listen(0);
+const [,,name,code,w=390,h=844,dpr=1,tier=2]=process.argv;const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const p=await b.newPage({viewport:{width:+w,height:+h},deviceScaleFactor:+dpr,hasTouch:+w<900,isMobile:+w<900});p.on('console',m=>{if(['error','warning'].includes(m.type())&&!/GPU stall|fonts|ERR_/.test(m.text()))console.log(m.type(),m.text().slice(0,3000))});p.on('pageerror',e=>console.log('PAGEERR',e.message,e.stack?.split('\n').slice(0,4).join('\n')));
+await p.route('**/three.module.min.js',r=>r.fulfill({path:path.join(root,'node_modules/three/build/three.module.min.js'),contentType:'text/javascript',headers:{'access-control-allow-origin':'*'}}));await p.route('**/fonts.g*/**',r=>r.abort());
+await p.addInitScript(()=>{window.__manual=true});const t0=Date.now();await p.goto('http://localhost:'+srv.address().port+'/');try{await p.waitForFunction(()=>window.__game||/nie wystart|potrzebuje|nie obsł/.test(document.getElementById('loadtxt').textContent),null,{timeout:240000})}catch(e){console.log('timeout')}
+console.log('boot',Date.now()-t0,await p.evaluate(()=>document.getElementById('loadtxt').textContent));
+const steps=eval('('+code+')');for(const s of [].concat(steps)){const r=await p.evaluate(`(async()=>{const g=window.__game;if(!g)return 'brak';if(!window.__ts){window.__ts=1;g.setTier(${tier})}${s.js}})()`);if(r!==undefined)console.log(s.n||'',JSON.stringify(r));if(s.n!==null)await p.screenshot({path:path.join(root,'shots',name+(s.n?'-'+s.n:'')+'.png')})}
+await b.close();srv.close()})();

@@ -1,0 +1,2 @@
+[{n:'bikeL',js:'document.getElementById("menu").style.display="none";g.draw();window.V=(x,y,z,tx,ty,tz,f)=>{const p=g.phys,s=Math.sin(p.yaw),c=Math.cos(p.yaw),W=(a,h,b)=>[p.x+a*c+b*s,p.y+h,p.z-a*s+b*c];g.setCam(W(x,y,z),W(tx,ty,tz),f)};window.R=v=>{g.bike.riderParts.forEach(m=>m.visible=v)};R(false);V(-2.6,.75,.0,0,.62,0,46)'},
+{n:'bikeR',js:'V(2.6,.75,0,0,.62,0,46)'},{n:'q34',js:'V(-1.7,1.05,1.9,0,.62,.1,42)'},{n:'rear',js:'R(true);V(-1.0,1.35,-2.6,0,.95,0,46)'}]

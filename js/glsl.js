@@ -1,0 +1,179 @@
+// Wspólne fragmenty GLSL: szum, niebo, cienie, BRDF, kaustyka i mgła powierzchniowa.
+export const NOISE = /* glsl */`
+float h11(float p){ p=fract(p*.1031); p*=p+33.33; p*=p+p; return fract(p); }
+float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+vec2 h22(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }
+vec3 h23(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yxz+33.33); return fract((q.xxy+q.yzz)*q.zyx); }
+float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
+float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
+`;
+
+export const COMMON = NOISE + /* glsl */`
+// Szum z tekstury 256x256: jedno próbkowanie zamiast czterech haszy, ważne na telefonie.
+uniform sampler2D uNoise;
+float tnoise(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return textureLod(uNoise,(i+f+.5)/256.,0.).r; }
+float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*tnoise(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=.5; } return s; }
+#define PI 3.14159265
+uniform vec3 uSunDir,uSunCol,uZen,uHor,uGlow,uGnd,uRim;
+uniform float uTime,uLamp,uWet,uCaus;
+uniform highp sampler2DShadow uShNear,uShFar;
+uniform mat4 uShNearM,uShFarM;
+uniform sampler2D uCity;       // rgb: światło latarni na ziemi, a: widoczność nieba (AO miasta)
+uniform vec4 uCityR;           // minx, minz, 1/sx, 1/sz
+uniform vec3 uHeadP,uHeadD,uHeadC,uTailP,uTailC;
+
+vec3 skyGrad(vec3 d){
+  float y=max(d.y,0.);
+  vec3 c=mix(uHor,uZen,1.-exp(-y*3.4));
+  float s=max(dot(d,uSunDir),0.);
+  float az=max(dot(normalize(d.xz+1e-4),normalize(uSunDir.xz)),0.);
+  c+=uGlow*(pow(s,5.)*.32+pow(s,48.)*.9)+uGlow*exp(-y*7.)*az*az*.5;
+  return c;
+}
+// niebo widziane w odbiciu: rozmyte szorstkością, z linią zabudowy u dołu
+vec3 envSpec(vec3 d,float r,float vis){
+  float w=.04+r*.7;
+  vec3 up=skyGrad(normalize(vec3(d.x,max(d.y,0.)+r*.25,d.z)));
+  vec3 bld=uHor*.16+uGnd*.35+uLamp*vec3(.32,.2,.1)*.12;
+  float hz=.42*(1.-vis)+.08;
+  float k=smoothstep(hz-w,hz+w,d.y);
+  vec3 c=mix(bld,up,k);
+  return mix(uGnd,c,smoothstep(-w,w,d.y+.03));
+}
+vec3 envDiff(vec3 n){
+  float t=n.y*.5+.5;
+  vec3 s=mix(uHor,uZen,.55)+uGlow*.10*max(dot(n,normalize(vec3(uSunDir.x,.35,uSunDir.z))),0.);
+  return mix(uGnd,s,t*t*(3.-2.*t));
+}
+float shTap(highp sampler2DShadow t,vec3 c){ return texture(t,c); }
+float sunShadow(vec3 wp,vec3 n){
+  float sl=1.-max(dot(n,uSunDir),0.);
+  vec3 q=wp+n*(.035+.09*sl);
+  vec3 c=(uShNearM*vec4(q,1.)).xyz;
+  vec2 e=abs(c.xy-.5)*2.; float edge=smoothstep(.98,.86,max(e.x,e.y));
+  float near=1.,far=1.;
+  if(edge>0.){
+    float px=1.25/float(textureSize(uShNear,0).x); near=0.;
+    c.z-=.0004;
+    for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+      float w=(x==0?2.:1.)*(y==0?2.:1.);
+      near+=w*shTap(uShNear,vec3(c.xy+vec2(x,y)*px*1.45,c.z)); }
+    near/=16.;
+  }
+  if(edge<1.){
+    vec3 f=(uShFarM*vec4(wp+n*.55,1.)).xyz; float px=1./float(textureSize(uShFar,0).x);
+    far=.25*(shTap(uShFar,vec3(f.xy+vec2(-.6,-.6)*px,f.z))+shTap(uShFar,vec3(f.xy+vec2(.6,-.6)*px,f.z))
+            +shTap(uShFar,vec3(f.xy+vec2(-.6,.6)*px,f.z))+shTap(uShFar,vec3(f.xy+vec2(.6,.6)*px,f.z)));
+  }
+  return mix(far,near,edge);
+}
+vec4 cityMap(vec3 wp,vec3 n){ return texture(uCity,(wp.xz+n.xz*1.6-uCityR.xy)*uCityR.zw); }
+
+float ggx(float nh,float a){ float d=nh*nh*(a*a-1.)+1.; return a*a/(PI*d*d+1e-5); }
+float vis_(float nl,float nv,float a){ float k=a*.5+.04; return .25/((nl*(1.-k)+k)*(nv*(1.-k)+k)); }
+vec3 fSchlick(vec3 f0,float c){ return f0+(1.-f0)*pow(1.-c,5.); }
+
+// Kaustyka: suma fal składanych przez zaburzanie dziedziny
+float caustic(vec2 p){
+  p=mod(p*1.1,6.28318)-250.; vec2 i=p; float c=1.,T=uTime*.55+23.;
+  for(int n=0;n<4;n++){ float t=T*(1.-3.5/float(n+1));
+    i=p+vec2(cos(t-i.x)+sin(t+i.y),sin(t-i.y)+cos(t+i.x));
+    c+=1./length(vec2(p.x/(sin(i.x+t)/.005),p.y/(cos(i.y+t)/.005))); }
+  c/=4.; c=1.17-pow(c,1.4); return pow(abs(c),8.);
+}
+
+struct Surf{ vec3 alb,n,emi; float rough,metal,ao,spec; };
+// Jedno wspólne oświetlenie: słońce + cień, niebo, latarnie z mapy, reflektor
+vec3 shade(Surf s,vec3 wp,vec3 gn,vec3 v,vec3 reflCol,float reflK,float kick){
+  vec4 cm=cityMap(wp,gn);
+  float hgt=clamp(wp.y/22.,0.,1.);
+  float vis=mix(cm.a,1.,hgt);
+  vec3 f0=mix(vec3(.04)*s.spec,s.alb,s.metal), dif=s.alb*(1.-s.metal);
+  float nv=max(dot(s.n,v),.001),a=max(s.rough*s.rough,.003);
+  vec3 col=vec3(0.);
+  float nl=dot(s.n,uSunDir);
+  if(nl>0. && uSunDir.y>0.){
+    float sh=sunShadow(wp,gn)*smoothstep(-.02,.12,dot(gn,uSunDir));
+    vec3 h=normalize(v+uSunDir); float nh=max(dot(s.n,h),0.);
+    vec3 F=fSchlick(f0,max(dot(v,h),0.));
+    col+=(dif/PI*(1.-F)+F*min(ggx(nh,a)*vis_(nl,nv,a),18.))*uSunCol*nl*sh*mix(1.,s.ao,.35);
+  }
+  float ao=s.ao*vis;
+  col+=dif*envDiff(s.n)*ao;
+  vec3 lamp=cm.rgb*uLamp*exp(-max(wp.y-1.,0.)*.16);
+  float up=.35+.65*max(s.n.y*.8+.2,0.); if(gn.y<.5) up=.55+.3*s.n.y;
+  col+=dif*lamp*up*s.ao;
+  float gz=1.-s.rough;
+  #ifdef RIDER
+  gz*=s.rough>.4?.35*gz:1.;                 // matowa tkanina i skóra nie błyszczą na obrzeżach
+  // latarnie jako prawdziwe światło kierunkowe: kierunek z gradientu mapy, więc jasna strona wędruje po ciele
+  vec4 gx0=cityMap(wp+vec3(3.,0.,0.),vec3(0.)),gx1=cityMap(wp-vec3(3.,0.,0.),vec3(0.)),gz0=cityMap(wp+vec3(0.,0.,3.),vec3(0.)),gz1=cityMap(wp-vec3(0.,0.,3.),vec3(0.));
+  vec3 lw=vec3(.33); vec2 gr=vec2(dot(gx0.rgb-gx1.rgb,lw),dot(gz0.rgb-gz1.rgb,lw)); float gm=dot(gx0.rgb+gx1.rgb+gz0.rgb+gz1.rgb,lw)*.5+1e-3;
+  vec3 Ll=normalize(vec3(gr.x/gm*2.2,.9,gr.y/gm*2.2)); vec3 lc=cm.rgb*uLamp; float ll=max(dot(s.n,Ll),0.);
+  col+=dif*lc*(ll*1.5-up*.55)*s.ao; vec3 hL=normalize(v+Ll); col+=f0*min(ggx(max(dot(s.n,hL),0.),max(a,.012))*vis_(max(ll,.02),nv,a),14.)*lc*ll*s.ao;
+  // światło odbite od jezdni oświetla ciało od dołu
+  col+=dif*(uSunCol*max(uSunDir.y,0.)*.045*sunShadow(vec3(wp.x,.05,wp.z),vec3(0.,1.,0.))+lc*.10)*max(-s.n.y*.5+.5,0.)*s.ao;
+  #endif
+  vec3 r=reflect(-v,s.n);
+  vec3 F=f0+(max(vec3(gz),f0)-f0)*pow(1.-nv,5.);
+  vec3 env=envSpec(r,s.rough,vis)*mix(.35,1.,s.ao)*mix(vis,1.,.35)+lamp*.25;
+  col+=F*mix(env,reflCol,reflK);
+  // reflektor motocykla
+  vec3 L=uHeadP-wp; float d2=dot(L,L); L*=inversesqrt(d2);
+  float cone=dot(-L,uHeadD); float sp=smoothstep(.80,.985,cone);
+  float hl=max(dot(s.n,L),0.);
+  vec3 hh=normalize(v+L);
+  col+=(dif/PI+f0*min(ggx(max(dot(s.n,hh),0.),max(a,.02))*.25,4.))*uHeadC*sp*hl/(1.+d2*.055);
+  #ifndef RIDER
+  vec3 LT=uTailP-wp; float dt2=dot(LT,LT);
+  col+=dif*uTailC*max(dot(s.n,LT*inversesqrt(dt2)),0.)/(.25+dt2*2.);
+  #endif
+  // rimlight Fresnela
+  float rim=pow(1.-nv,3.2)*kick;
+  col+=rim*uRim*(.25+.75*max(dot(s.n,normalize(uSunDir+vec3(0,.7,0)))*.5+.5,0.))*(.35+.65*vis);
+  return col+s.emi;
+}
+// kaustyka na wszystkim, co jest pod wodą albo tuż nad nią przy nabrzeżu
+vec3 waterFx(vec3 col,vec3 alb,vec3 wp,vec3 n,float sh){
+  float y=wp.y+1.1;                   // lustro wody jest na -1.1
+  if(uCaus<.5||y>2.2) return col;
+  vec2 q=wp.xz*.42+n.xz*wp.y*.5;
+  float c=caustic(abs(n.y)<.5?vec2(dot(wp.xz,vec2(.42,.31)),wp.y*.75):q);
+  if(y<0.){
+    float depth=-y; vec3 ab=exp(-depth*vec3(.62,.2,.16));
+    return col*ab+max(alb,vec3(.18))*(uSunCol*.42+uHor*1.1)*c*2.2*ab*smoothstep(0.,.35,depth);
+  }
+  return col+alb*(uSunCol*.34+uHor*1.2+uLamp*vec3(.25,.2,.12))*c*exp(-y*1.25)*(abs(n.y)<.5?1.:0.);
+}
+`;
+
+export const VERT_COMMON = /* glsl */`
+#ifdef SKIN
+in vec4 aBi,aBw; in vec3 aRest; 
+#ifndef NB
+#define NB 10
+#endif
+uniform mat4 uB[NB];
+mat4 skinM(){ return uB[int(aBi.x+.5)]*aBw.x+uB[int(aBi.y+.5)]*aBw.y+uB[int(aBi.z+.5)]*aBw.z+uB[int(aBi.w+.5)]*aBw.w; }
+#endif
+vec4 wpos(){
+  vec4 p=vec4(position,1.);
+  #ifdef SKIN
+    p=skinM()*p;
+  #endif
+  #ifdef USE_INSTANCING
+    p=instanceMatrix*p;
+  #endif
+  return modelMatrix*p;
+}
+vec3 wnrm(vec3 n){
+  #ifdef SKIN
+    n=mat3(skinM())*n;
+  #endif
+  #ifdef USE_INSTANCING
+    n=mat3(instanceMatrix)*n;
+  #endif
+  return normalize(mat3(modelMatrix)*n);
+}
+`;

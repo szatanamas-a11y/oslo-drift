@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Oslo Drift</title>
+<meta name="claude:search" content="Gra motocyklowa 3D na telefon: jazda i drift Svartpilenem 401 albo Ducati Panigale V4 po mieście wzorowanym na Oslo, z Operahuset, Barcode, tramwajami i mokrym asfaltem. Działa w poziomie na pełnym ekranie. Steruje się gałką i przyciskami A/B albo klawiaturą, driftuje i skacze przez auta. Filmowy zmierzch, noc lub mgła. Free-roam motorcycle drifting game, open city racing, WebGL.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0d1114">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#f4f1ea;--acid:#e4ff1a;--night:#0d1114;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px)}
+:root.rot90{--l:env(safe-area-inset-top,0px);--r:env(safe-area-inset-bottom,0px);--t:env(safe-area-inset-right,0px);--b:env(safe-area-inset-left,0px)}
+:root.rot180{--l:env(safe-area-inset-right,0px);--r:env(safe-area-inset-left,0px);--t:env(safe-area-inset-bottom,0px);--b:env(safe-area-inset-top,0px)}
+:root.rot270{--l:env(safe-area-inset-bottom,0px);--r:env(safe-area-inset-top,0px);--t:env(safe-area-inset-left,0px);--b:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--night);color:var(--ink);font:500 16px/1.4 "Familjen Grotesk","Avenir Next",system-ui,sans-serif;overscroll-behavior:none;touch-action:none;position:fixed;inset:0;width:100%}
+#stage{position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0;container-type:size;overflow:hidden}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px}button:focus-visible{outline:3px solid var(--acid);outline-offset:3px}
+#pad,#hud,#menu,#load{position:absolute;inset:0}
+#hud{pointer-events:none;text-shadow:0 1px 6px #0009}
+.load #hud,.menu #hud,.load #pad,.menu #pad,.play #menu,.load #menu,.menu #load,.play #load{display:none}
+#load{background:var(--night);display:grid;place-content:center;gap:14px;text-align:center;padding:24px}#load p{margin:0;font-size:17px;max-width:32ch}#track{height:4px;width:min(260px,70vw);background:#ffffff22;margin:auto;border-radius:2px;overflow:hidden}#bar{height:100%;background:var(--acid);transform:scaleX(0);transform-origin:left;transition:transform .2s}
+#menu{display:grid;align-content:end;justify-items:center;gap:14px;padding:calc(var(--t) + 16px) calc(var(--r) + 28px) calc(var(--b) + 18px) calc(var(--l) + 28px);background:linear-gradient(#0d111400 58%,#0d1114b8);touch-action:none}
+#pick{display:grid;gap:8px;justify-items:center;width:min(440px,100%)}#car{display:flex;align-items:center;justify-content:space-between;width:100%}#car p{margin:0;display:flex;gap:10px;align-items:baseline;font-size:18px;text-shadow:0 1px 6px #000a}#car b{font-weight:700}#vmax{opacity:.8;font-variant-numeric:tabular-nums}
+#car button{width:48px;height:48px;border-radius:50%;background:#0d111480;display:grid;place-items:center}#car i{width:11px;height:11px;border:solid var(--ink);border-width:3px 0 0 3px;transform:translateX(2px) rotate(-45deg)}#next i{transform:translateX(-2px) rotate(135deg)}
+#go{background:var(--ink);color:#11150a;font-weight:700;font-size:20px;border-radius:14px;min-height:50px;width:min(260px,100%)}#go:active{transform:scale(.98)}
+#set{display:none;gap:10px;width:min(440px,100%)}.started #set{display:grid}.started #car{display:none}.started #menu{align-content:center;background:#0d111499}.started #go{width:100%}
+#times{display:grid;grid-template-columns:repeat(3,1fr);background:#0d1114b8;border-radius:12px;padding:4px}#times button{border-radius:9px;font-size:16px}#times button[aria-pressed=true]{background:var(--ink);color:#15191c;font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:8px}.row button{flex:1 1 40%;background:#0d1114b8;border-radius:12px;font-size:15px;padding:0 8px}.row button[hidden]{display:none}
+#dash{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:min(300px,calc(100cqw - 2*max(var(--r),var(--l)) - 436px));min-width:200px;opacity:.72;transition:opacity .25s}#dash.lim{opacity:1}
+#dash svg{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 1px 3px #0008)}#dash path{fill:none}#arc0{stroke:#ffffff33;stroke-width:4}#arcR{stroke:#ffffff70;stroke-width:4}#tick{stroke:#f4f1ea80;stroke-width:1.5}#rpm{stroke:#fff;stroke-width:5;stroke-dasharray:0 1000}
+#read{position:absolute;left:0;right:0;bottom:calc(var(--b)*.7 + 7px);display:flex;align-items:baseline;justify-content:center;line-height:1}#kmh{text-shadow:0 0 3px #000c,0 1px 8px #000a;font-size:32px;font-weight:700;line-height:.86;letter-spacing:-.03em;font-variant-numeric:tabular-nums}#unit{font-size:12px;width:44px;padding-left:5px}#gear{width:44px;padding-right:9px;text-align:right;font-size:17px;font-weight:700}
+#ver{opacity:.6;font-size:12px;margin:0;text-align:center}
+#mapbox{position:absolute;left:calc(var(--l) + 22px);top:calc(var(--t) + 18px)}#map{width:104px;height:104px;border-radius:50%;display:block;box-shadow:0 6px 18px #0007}#street{position:absolute;left:124px;top:6px;font-size:14px;font-weight:700;width:130px;line-height:1.15}
+#pause{position:absolute;right:calc(var(--r) + 16px);top:calc(var(--t) + 14px);width:48px;height:48px;border-radius:50%;background:#0d111466;pointer-events:auto;display:grid;place-items:center}#pause i{display:block;width:16px;height:18px;border:solid var(--ink);border-width:0 5px}
+/* gałka i przyciski jak na padzie: neutralne, półprzezroczyste */
+#stick{position:absolute;left:calc(var(--l) + 30px);bottom:calc(var(--b) + 24px);width:138px;height:138px;border-radius:50%;display:grid;place-items:center;perspective:300px;transition:transform .18s ease-out;background:radial-gradient(closest-side,#0d111499 0 56%,#0d111459 74%,#f4f1ea21 96%);box-shadow:inset 0 0 0 2px #f4f1ea59,0 5px 14px #0005}#stick.on{transition:none}
+#knob{width:84px;height:84px;border-radius:50%;transition:transform .12s ease-out;background:radial-gradient(circle at 50% 56%,#f4f1ea30 0 40%,#f4f1ea66 58%,#f4f1ea8c 64%,#f4f1ea4a 72%,#f4f1ea26 100%);box-shadow:0 7px 14px #0007,inset 0 0 0 1.5px #f4f1ea80,inset 0 -5px 9px #0004}#stick.on #knob{transition:none;background:radial-gradient(circle at 50% 56%,#f4f1ea52 0 40%,#f4f1ea8f 58%,#f4f1eab8 64%,#f4f1ea70 72%,#f4f1ea40 100%)}
+.btn{position:absolute;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#f4f1eae6;background:radial-gradient(circle at 50% 32%,#f4f1ea47,#f4f1ea1c 70%);box-shadow:0 5px 12px #0006,inset 0 0 0 2px #f4f1ea73,inset 0 -5px 8px #0003;text-shadow:0 1px 3px #0008;transition:transform .07s}.btn.on{transform:translateY(2px) scale(.94);color:#fff;background:#f4f1ea80;box-shadow:0 1px 3px #0006,inset 0 0 0 2px #f4f1eacc}
+#b-gas{width:96px;height:96px;font-size:40px;right:calc(var(--r) + 22px);bottom:calc(var(--b) + 78px)}#b-brake{width:82px;height:82px;font-size:34px;right:calc(var(--r) + 124px);bottom:calc(var(--b) + 26px)}
+.port #dash{bottom:calc(var(--b) + 200px)}
+:root:not(.touch) #stick,:root:not(.touch) .btn{display:none}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+</head>
+<body class="load">
+<div id="stage">
+<canvas id="gl" aria-label="Widok gry"></canvas>
+<div id="pad"></div>
+<div id="hud">
+  <div id="mapbox"><canvas id="map" width="208" height="208"></canvas><div id="street"></div></div>
+  <div id="dash"><svg viewBox="0 0 300 68" aria-hidden="true"><path id="arc0" d="M0.0 68.0A223.0 223.0 0 0 1 261.4 39.8"/><path id="arcR" d="M261.4 39.8A223.0 223.0 0 0 1 300.0 68.0"/><path id="tick" d="M27.4 55.2L29.1 57.6M52.3 40.4L53.6 43.1M78.9 29.0L79.9 31.9M106.8 21.4L107.4 24.3M135.5 17.5L135.9 23.5M164.5 17.5L164.3 20.5M193.2 21.4L192.6 24.3M221.1 29.0L220.1 31.9M247.7 40.4L246.4 43.1M272.6 55.2L269.2 60.1"/><path id="rpm" pathLength="100" d="M0.0 68.0A223.0 223.0 0 0 1 300.0 68.0"/></svg><div id="read"><span id="gear">N</span><span id="kmh">0</span><span id="unit">km/h</span></div></div>
+  <button id="pause" aria-label="Pauza"><i></i></button>
+  <div id="stick" aria-hidden="true"><div id="knob"></div></div>
+  <div class="btn" id="b-gas">A</div><div class="btn" id="b-brake">B</div>
+</div>
+<div id="menu">
+  <div id="pick"><div id="car"><button id="prev" aria-label="Poprzednia postać"><i></i></button><p aria-live="polite"><b id="who"></b><span id="vmax"></span></p><button id="next" aria-label="Następna postać"><i></i></button></div><button id="go">Jedź</button></div>
+  <div id="set">
+    <div id="times" role="group" aria-label="Pora dnia"></div>
+    <div class="row"><button id="quality"></button><button id="snd"></button><button id="hap"></button><button id="fs"></button><button id="road">Wróć na drogę</button><button id="swap">Zmień motocykl</button></div>
+    <p id="ver">Wersja 20</p>
+  </div>
+</div>
+<div id="load"><p id="loadtxt">Wczytuję</p><div id="track"><div id="bar"></div></div></div>
+</div>
+<script>addEventListener('error',e=>{if(document.body.className==='load'&&e.target?.tagName==='SCRIPT')document.getElementById('loadtxt').textContent='Nie udało się pobrać plików gry. Sprawdź połączenie i odśwież stronę.'},true)</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

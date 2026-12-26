@@ -1,0 +1,3 @@
+[{n:'plusk',js:'g.play();const o=g.C.opera,q=g.phys;q.reset(o.o[0]-o.u[0]*70-o.v[0]*8,o.o[1]-o.u[1]*70-o.v[1]*8,Math.atan2(o.v[0],o.v[1]));g.step(5);q.vx=o.v[0]*14;q.vz=o.v[1]*14;g.chase.reset();g.step(62);g.draw();return [q.y,document.getElementById("t1").textContent]'},
+{n:null,js:'g.step(160);return ["po respawnie",g.phys.y,!!g.C.world.collide(g.phys.x,g.phys.z,.5,0),g.C.land(g.phys.x,g.phys.z)]'},
+{n:'roof',js:'const o=g.C.opera,q=g.phys;q.reset(o.o[0]-o.u[0]*32+o.v[0]*50,o.o[1]-o.u[1]*32+o.v[1]*50,Math.atan2(-o.v[0]*.2+o.u[0]*.0,-o.v[1]));q.y=9.13;g.chase.reset();g.keys.add("arrowup");let m=0,air=0;for(let i=0;i<200;i++){g.step(1);m=Math.max(m,q.y);if(!q.grounded)air++}g.draw();return ["dach",m,q.y,air]'}]

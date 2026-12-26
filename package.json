@@ -1,0 +1,1 @@
+{"name":"oslo-drift","type":"module","private":true,"scripts":{"build":"PWA=1 bash app/build.sh","build:apk":"bash app/build.sh","character":"python3 tools/build5.py"},"dependencies":{"three":"0.170.0"},"devDependencies":{"esbuild":"0.28.2","playwright":"*"}}

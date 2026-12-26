@@ -1,0 +1,2 @@
+import {BikePhysics} from '../js/physics.js';const W={grip:1,height:()=>0,gradient:()=>[0,0],collide:()=>null,solid:()=>false,wallNormal:()=>[0,1]};
+for(const st of [0,.8]){const b=new BikePhysics(W),r=[];for(let i=0;i<240;i++){b.step(1/60,{steer:st,gas:0,brake:1});if(i%30==29)r.push((-3.6*(b.vx*Math.sin(b.yaw)+b.vz*Math.cos(b.yaw))).toFixed(1))}for(let i=0;i<60;i++)b.step(1/60,{steer:0,gas:0,brake:0});console.log('skręt',st,'cofanie km/h co 0,5 s',r.join(' '),'po puszczeniu',b.kmh.toFixed(1),'yaw',(b.yaw*57).toFixed(0))}

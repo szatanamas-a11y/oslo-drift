@@ -1,0 +1,1 @@
+node test/shot.cjs belt "[{n:'x',js:\`g.choose(1);g.setTime(Object.keys(g.TIMES)[2]);g.play();const p=g.phys;g.keys.add('w');g.step(100);for(const e of ['hud','menu','load','pad'])document.getElementById(e).style.display='none';const s=Math.sin(p.yaw),c=Math.cos(p.yaw);g.setCam([p.x-c*.5-s*2.4,p.y+1.65,p.z+s*.5-c*2.4],[p.x-s*.15,p.y+1.0,p.z-c*.15],34)\`}]" 800 800 1 3

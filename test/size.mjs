@@ -1,0 +1,4 @@
+// wielkość i miejsce motocykla na ekranie: node test/size.mjs [katalog js]
+import * as THREE from 'three';const {BikePhysics,ChaseCamera}=await import((process.argv[2]||'../js')+'/physics.js');const W={grip:1,height:()=>0,gradient:()=>[0,0],collide:()=>null,solid:()=>false,wallNormal:()=>[0,1]};
+for(const [asp,fb] of [[2.16,50],[.46,64]])for(const v of [0,50,120,180]){const b=new BikePhysics(W),c=new ChaseCamera();c.aspect=asp;c.fovBase=fb;for(let i=0;i<2400;i++){b.step(1/60,{steer:0,gas:b.kmh<v?1:0,brake:0});c.update(1/60,b,W)}
+const p=new THREE.PerspectiveCamera(c.fov,asp,.1,900);p.position.set(...c.pos);p.lookAt(...c.look);p.updateMatrixWorld();const q=(y,z)=>new THREE.Vector3(b.x+Math.sin(b.yaw)*z,b.y+y,b.z+Math.cos(b.yaw)*z).project(p).y,t=q(1.55,.1),d=q(0,-.7);console.log(asp,v,'głowa',(50-t*50).toFixed(1)+'%','koło',(50-d*50).toFixed(1)+'%','wysokość',((t-d)*50).toFixed(1)+'%')}

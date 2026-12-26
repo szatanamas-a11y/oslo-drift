@@ -1,0 +1,2 @@
+import {BikePhysics} from '../js/physics.js';const W={grip:1,height:()=>0,gradient:()=>[0,0],collide:()=>null,solid:()=>false,wallNormal:()=>[0,1]};
+const b=new BikePhysics(W);const h={};for(let t=0;t<60;t+=1/60){b.step(1/60,{gas:1,steer:0,brake:0});for(const k of [60,100,130,150,170,181.5])if(b.kmh>=k&&!h[k])h[k]=t.toFixed(1)}console.log('czasy',h,'max',b.kmh.toFixed(1),'rpm',b.rpm|0,'bieg',b.gear+1);
