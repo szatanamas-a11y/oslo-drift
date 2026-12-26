@@ -33,11 +33,11 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-he
 .row{display:flex;flex-wrap:wrap;gap:8px}.row button{flex:1 1 40%;background:#0d1114b8;border-radius:12px;font-size:15px;padding:0 8px}.row button[hidden]{display:none}
 #help{margin:0;font-size:15px;line-height:1.45;color:#f4f1eadd}#help p{margin:0 0 6px}#help .k{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;font-weight:700;font-size:13px;line-height:1;background:#f4f1ea26;box-shadow:inset 0 0 0 1.5px #f4f1ea80;vertical-align:-5px}#best{margin:0;font-size:15px}#best:empty{display:none}.touch .pc,:root:not(.touch) .ph{display:none}
 #dash{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:min(300px,calc(100cqw - 2*max(var(--r),var(--l)) - 436px));min-width:200px;opacity:.72;transition:opacity .25s}#dash.lim{opacity:1}
-#dash svg{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 1px 3px #0008)}#dash path{fill:none}#arc0{stroke:#f4f1ea38;stroke-width:4}#arcR{stroke:#ff3a2a66;stroke-width:4}#tick{stroke:#f4f1ea80;stroke-width:1.5}#rpm{stroke:#ff3524;stroke-width:5;stroke-dasharray:0 1000}
-#read{position:absolute;left:0;right:0;bottom:calc(var(--b)*.7 + 7px);display:flex;align-items:baseline;justify-content:center;line-height:1}#kmh{font-size:32px;font-weight:700;line-height:.86;letter-spacing:-.03em;font-variant-numeric:tabular-nums}#unit{font-size:12px;width:44px;padding-left:5px}#gear{width:44px;padding-right:9px;text-align:right;font-size:17px;font-weight:700;color:#ff6a5a}
+#dash svg{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 1px 3px #0008)}#dash path{fill:none}#arc0{stroke:#ffffff33;stroke-width:4}#arcR{stroke:#ffffff70;stroke-width:4}#tick{stroke:#f4f1ea80;stroke-width:1.5}#rpm{stroke:#fff;stroke-width:5;stroke-dasharray:0 1000}
+#read{position:absolute;left:0;right:0;bottom:calc(var(--b)*.7 + 7px);display:flex;align-items:baseline;justify-content:center;line-height:1}#kmh{text-shadow:0 0 3px #000c,0 1px 8px #000a;font-size:32px;font-weight:700;line-height:.86;letter-spacing:-.03em;font-variant-numeric:tabular-nums}#unit{font-size:12px;width:44px;padding-left:5px}#gear{width:44px;padding-right:9px;text-align:right;font-size:17px;font-weight:700}
+#ver{opacity:.6;font-size:12px!important;margin-top:4px}
 #mapbox{position:absolute;left:calc(var(--l) + 22px);top:calc(var(--t) + 18px)}#map{width:104px;height:104px;border-radius:50%;display:block;box-shadow:0 6px 18px #0007}#street{position:absolute;left:124px;top:6px;font-size:14px;font-weight:700;width:130px;line-height:1.15}
 #pause{position:absolute;right:calc(var(--r) + 16px);top:calc(var(--t) + 14px);width:48px;height:48px;border-radius:50%;background:#0d111466;pointer-events:auto;display:grid;place-items:center}#pause i{display:block;width:16px;height:18px;border:solid var(--ink);border-width:0 5px}
-#toast{position:absolute;left:22%;right:22%;top:calc(var(--t) + 31%);text-align:center;opacity:0;transition:opacity .35s}#toast.on{opacity:1}#t1{font-size:30px;font-weight:700;line-height:1.05;letter-spacing:-.02em}#t2{font-size:16px}
 /* gałka i przyciski jak na padzie: neutralne, półprzezroczyste */
 #stick{position:absolute;left:calc(var(--l) + 30px);bottom:calc(var(--b) + 24px);width:138px;height:138px;border-radius:50%;display:grid;place-items:center;perspective:300px;transition:transform .18s ease-out;background:radial-gradient(closest-side,#0d111499 0 56%,#0d111459 74%,#f4f1ea21 96%);box-shadow:inset 0 0 0 2px #f4f1ea59,0 5px 14px #0005}#stick.on{transition:none}
 #knob{width:84px;height:84px;border-radius:50%;transition:transform .12s ease-out;background:radial-gradient(circle at 50% 56%,#f4f1ea30 0 40%,#f4f1ea66 58%,#f4f1ea8c 64%,#f4f1ea4a 72%,#f4f1ea26 100%);box-shadow:0 7px 14px #0007,inset 0 0 0 1.5px #f4f1ea80,inset 0 -5px 9px #0004}#stick.on #knob{transition:none;background:radial-gradient(circle at 50% 56%,#f4f1ea52 0 40%,#f4f1ea8f 58%,#f4f1eab8 64%,#f4f1ea70 72%,#f4f1ea40 100%)}
@@ -46,7 +46,6 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-he
 .low #menu{padding-top:calc(var(--t) + 14px);padding-bottom:calc(var(--b) + 12px)}.low h1{font-size:44px;white-space:nowrap}.low #panel{gap:8px}.low #go{min-height:50px}.low #help{font-size:14px}.low #menu header p{font-size:15px;margin-top:4px}
 .port #menu{grid-template-columns:1fr;align-content:space-between;background:linear-gradient(#0d1114cc,#0d111400 32%,#0d111400 48%,#0d1114e6 88%)}.port #dash{bottom:calc(var(--b) + 200px)}
 :root:not(.touch) #stick,:root:not(.touch) .btn{display:none}
-@media(prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 </head>
 <body class="load">
@@ -57,14 +56,12 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-he
   <div id="mapbox"><canvas id="map" width="208" height="208"></canvas><div id="street"></div></div>
   <div id="dash"><svg viewBox="0 0 300 68" aria-hidden="true"><path id="arc0" d="M0.0 68.0A223.0 223.0 0 0 1 261.4 39.8"/><path id="arcR" d="M261.4 39.8A223.0 223.0 0 0 1 300.0 68.0"/><path id="tick" d="M27.4 55.2L29.1 57.6M52.3 40.4L53.6 43.1M78.9 29.0L79.9 31.9M106.8 21.4L107.4 24.3M135.5 17.5L135.9 23.5M164.5 17.5L164.3 20.5M193.2 21.4L192.6 24.3M221.1 29.0L220.1 31.9M247.7 40.4L246.4 43.1M272.6 55.2L269.2 60.1"/><path id="rpm" pathLength="100" d="M0.0 68.0A223.0 223.0 0 0 1 300.0 68.0"/></svg><div id="read"><span id="gear">N</span><span id="kmh">0</span><span id="unit">km/h</span></div></div>
   <button id="pause" aria-label="Pauza"><i></i></button>
-  <div id="toast" role="status"><div id="t1"></div><div id="t2"></div></div>
   <div id="stick" aria-hidden="true"><div id="knob"></div></div>
   <div class="btn" id="b-gas">A</div><div class="btn" id="b-brake">B</div>
 </div>
 <div id="menu">
-  <header><h1>Oslo Drift</h1><p>Svartpilen 401 i całe miasto dla ciebie.</p></header>
+  <header><h1>Oslo Drift</h1><p>Svartpilen 401 i całe miasto dla ciebie.</p><p id="ver">Wersja 12</p></header>
   <div id="panel">
-    <p id="best"></p>
     <div id="help"><p><span class="ph">Gałka skręca. <span class="k">A</span> to gaz, <span class="k">B</span> to hamulec.</span><span class="pc">Strzałki albo WASD. Spacja hamuje. Pad też działa.</span></p><p>Drift: w zakręcie puść gaz i dodaj go znowu. Trzymaj pełny skręt, a zakręcisz kółka.</p><p>Skok: <span class="ph">pociągnij gałkę do siebie</span><span class="pc">trzymaj Shift</span>, żeby podnieść koło, i wjedź tak w auto.</p></div>
     <div id="times" role="group" aria-label="Pora dnia"></div>
     <button id="go">Jedź</button>
@@ -74,7 +71,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-he
 <div id="load"><p id="loadtxt">Wczytuję</p><div id="track"><div id="bar"></div></div></div>
 </div>
 <script>addEventListener('error',e=>{if(document.body.className==='load'&&e.target?.tagName==='SCRIPT')document.getElementById('loadtxt').textContent='Nie udało się pobrać plików gry. Sprawdź połączenie i odśwież stronę.'},true)</script>
-<script>navigator.serviceWorker&&navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
+<script>(s=>{if(!s)return;const had=!!s.controller,again=()=>document.body.className==='play'?setTimeout(again,1500):location.reload();let done=0;s.addEventListener('controllerchange',()=>{if(had&&!done){done=1;again()}});s.register('sw.js',{updateViaCache:'none'}).then(r=>document.addEventListener('visibilitychange',()=>document.hidden||r.update().catch(()=>{}))).catch(()=>{})})(navigator.serviceWorker)</script>
 <script src="game.js"></script>
 </body>
 </html>
