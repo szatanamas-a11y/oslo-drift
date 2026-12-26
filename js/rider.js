@@ -55,11 +55,53 @@ function puck(b, R, m4, ring) { const c = (r, n = 20) => Array.from({ length: n 
 const caps3 = (x, y, z, a, b, r) => { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], t = cl(((x - a[0]) * dx + (y - a[1]) * dy + (z - a[2]) * dz) / (dx * dx + dy * dy + dz * dz)); return len(x - a[0] - dx * t, y - a[1] - dy * t, z - a[2] - dz * t) - r; }, C3h = caps3;
 
 // siatka postaci z planszy: spakowane liczby całkowite z tools/build5.py
+// sylwetka: wysportowana, nie szeroka. Nogi zbierane wokół własnej osi, biodra i talia ku środkowi, brzuch płaski, pośladki zostają wypukłe
+const curve = T => y => { let i = 0; while (i < T.length - 2 && y > T[i + 1][0]) i++; const [a, b] = [T[i], T[i + 1]], k = ss(0, 1, cl((y - a[0]) / (b[0] - a[0]))); return a[1] + (b[1] - a[1]) * k; };
+const FIT = {
+  ax: curve([[.10, .13], [.34, .130], [.42, .122], [.50, .107], [.66, .1075], [.74, .1045], [.86, .100]]), az: curve([[.10, -.04], [.34, -.039], [.42, -.034], [.50, -.010], [.66, .002], [.74, .006], [.86, .0]]),
+  lx: curve([[.10, 1], [.18, .95], [.30, .88], [.40, .92], [.48, .93], [.58, .89], [.68, .84], [.76, .81], [.86, .83]]), lz: curve([[.10, 1], [.18, .96], [.30, .89], [.40, .92], [.48, .92], [.58, .90], [.68, .87], [.76, .89], [.84, 1]]), in: curve([[.48, 0], [.76, .013]]),
+  tx: curve([[.74, .81], [.84, .82], [.92, .86], [.98, .90], [1.04, .95], [1.12, .90], [1.22, .91], [1.34, 1]]), fz: curve([[.84, 1], [.94, .90], [1.05, .90], [1.11, 1]]),
+};
+function athlete(g) {
+  const P = g.attributes.position.array, N = g.attributes.normal.array, f = (x, y, z) => { if (y > 1.36 && Math.abs(x) < .16 || y < .10) return [x, y, z]; if (y > 1.05 && Math.abs(x) > .17) { const X = Math.abs(x), k = .85 + .15 * ss(.60, .66, X), w = ss(.17, .27, X), ay = 1.388 - .041 * ss(.155, .41, X), az = -.03 + .044 * ss(.41, .655, X); const u = 1 - (1 - k) * w, tq = FIT.tx(y); return [x * (tq + (1 - tq) * w), ay + (y - ay) * u, az + (z - az) * u]; } const s = x < 0 ? -1 : 1, X = Math.abs(x), a = FIT.ax(y), w = (1 - ss(.76, .85, y)) * ss(0, .03, X), c = FIT.az(y), lx = a - FIT.in(y) + (X - a) * FIT.lx(y), lz = c + (z - c) * FIT.lz(y), tz = z > .035 ? .035 + (z - .035) * FIT.fz(y) : z; return [s * (X * FIT.tx(y) * (1 - w) + lx * w), y, tz * (1 - w) + lz * w]; };
+  const e = .003; for (let i = 0; i < P.length; i += 3) { const [x, y, z] = [P[i], P[i + 1], P[i + 2]]; if (y > 1.60 || y < .10) continue; const o = f(x, y, z), D = [f(x + e, y, z), f(x, y + e, z), f(x, y, z + e)].map(q => [q[0] - o[0], q[1] - o[1], q[2] - o[2]]), X = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], A = X(D[1], D[2]), B = X(D[2], D[0]), C = X(D[0], D[1]), n = [0, 1, 2].map(k => A[k] * N[i] + B[k] * N[i + 1] + C[k] * N[i + 2]), l = Math.hypot(...n) || 1; for (let k = 0; k < 3; k++) { P[i + k] = o[k]; N[i + k] = n[k] / l; } }
+}
+// noga według anatomii. Kąt wokół uda: 0 przód, 90 bok zewnętrzny, 180 tył, -90 strona wewnętrzna. Wysokość: rzepka .505, krocze .79, biodro .905
+// [punkty przebiegu [y, kąt]], grubość w metrach, półszerokość w metrach, zakres y od–do i wysokość największego brzuśca
+const MUSCLE = [
+  [[[.56, 0], [.72, 6], [.90, 14]], .0042, .020, .555, .90, .72],       // prosty uda: środek przodu, nad kolanem przechodzi w ścięgno
+  [[[.55, 40], [.68, 60], [.86, 72]], .0066, .026, .560, .88, .68],     // obszerny boczny: kończy się wyżej niż przyśrodkowy
+  [[[.52, -40], [.59, -50], [.72, -42]], .0068, .019, .518, .70, .578], // obszerny przyśrodkowy: łezka nad kolanem
+  [[[.60, -100], [.80, -88]], .0034, .032, .60, .90, .75],              // przywodziciele
+  [[[.49, 118], [.58, 138], [.80, 156]], .0062, .021, .500, .84, .655], // dwugłowy uda
+  [[[.49, -122], [.58, -142], [.80, -158]], .0048, .021, .500, .84, .645], // półścięgnisty i półbłoniasty
+  [[[.53, 98], [.84, 102]], -.0044, .009, .535, .84, .66],              // pasmo biodrowo-piszczelowe: bruzda z boku
+  [[[.55, -84], [.70, -46], [.86, 24]], -.0024, .010, .555, .86, .69],  // krawiecki: skośna bruzda między czworogłowym a przywodzicielami
+  [[[.50, 180], [.80, 180]], -.0036, .010, .505, .78, .60],             // rozdział tylnej grupy
+  [[[.47, 180], [.55, 180]], -.0050, .020, .462, .555, .502],           // dół podkolanowy
+  [[[.48, 0], [.53, 0]], .0050, .019, .480, .532, .506],                // rzepka
+  [[[.48, 42], [.54, 42]], -.0026, .011, .482, .545, .512], [[[.48, -42], [.54, -42]], -.0026, .011, .482, .535, .508], // dołki obok rzepki
+  [[[.42, 0], [.48, 0]], .0024, .010, .415, .485, .450],                // więzadło rzepki
+  [[[.40, -152], [.46, -160]], .0044, .022, .33, .478, .40], [[[.40, 152], [.46, 160]], .0036, .020, .33, .474, .41], // głowy brzuchatego łydki
+];
+function legs(g) {
+  const P = g.attributes.position.array, N = g.attributes.normal.array, Y0 = .40, DY = .01, NB = 40, NA = 24, cx = y => FIT.ax(y) - FIT.in(y), cz = y => FIT.az(y), W = y => ss(.415, .455, y) * (1 - ss(.735, .775, y)), D = PI / 180;
+  // równa noga bazowa: przekrój z siatki bez przypadkowych guzów, wspólny dla obu stron
+  const sum = new Float64Array(NB * NA), cnt = new Float64Array(NB * NA), C = [];
+  for (let i = 0; i < P.length; i += 3) { const y = P[i + 1], b = Math.floor((y - Y0) / DY); if (b < 0 || b >= NB || Math.abs(P[i]) < .012) continue; const X = Math.abs(P[i]) - cx(y), Z = P[i + 2] - cz(y), r = Math.hypot(X, Z); if (r > .15) continue; const k = b * NA + (Math.floor((Math.atan2(X, Z) / (2 * PI) + 1) * NA) % NA); sum[k] += r; cnt[k]++; }
+  for (let b = 0; b < NB; b++) { const c = [0, 0, 0, 0, 0, 0], q = []; let n = 0; for (let a = 0; a < NA; a++) { let v = 0, w = 0; for (const [d, m] of [[0, 1], [1, .3], [-1, .3], [2, .05], [-2, .05]]) { const k = b * NA + (a + d + NA) % NA; if (cnt[k]) { v += sum[k] / cnt[k] * m; w += m; } } q.push(w ? v / w : -1); } for (let a = 0; a < NA; a++) { if (q[a] < 0) continue; n++; const A = (a + .5) / NA * 2 * PI; c[0] += q[a]; c[1] += 2 * q[a] * Math.cos(A); c[2] += 2 * q[a] * Math.sin(A); c[3] += 2 * q[a] * Math.cos(2 * A); c[4] += 2 * q[a] * Math.sin(2 * A); } C.push(n > NA * .8 ? c.map(v => v / n) : null); }
+  const path = MUSCLE.map(m => curve(m[0])), R = (A, y) => { const c = [0, 0, 0, 0, 0]; let w = 0; for (let b = 0; b < NB; b++) { if (!C[b]) continue; const d = (Y0 + (b + .5) * DY - y) / .016; if (d * d > 12) continue; const k = Math.exp(-.5 * d * d); w += k; for (let j = 0; j < 5; j++) c[j] += C[b][j] * k; }
+    const r0 = (c[0] + c[1] * Math.cos(A) + c[2] * Math.sin(A) + c[3] * Math.cos(2 * A) + c[4] * Math.sin(2 * A)) / w; let h = 0; MUSCLE.forEach((m, i) => { if (y <= m[3] || y >= m[4]) return; const e = y < m[5] ? ss(m[3], m[5], y) : 1 - ss(m[5], m[4], y); let d = A - path[i](y) * D; d -= Math.round(d / (2 * PI)) * 2 * PI; d *= r0 / m[2]; h += m[1] * e * Math.exp(-.5 * d * d); }); return r0 + h * 1.6 - .0018; };
+  const S = (A, y, s) => { const r = R(A, y); return [s * (cx(y) + r * Math.sin(A)), y, cz(y) + r * Math.cos(A)]; };
+  for (let i = 0; i < P.length; i += 3) { const y = P[i + 1]; if (y < .415 || y > .775) continue; const w = W(y), s = P[i] < 0 ? -1 : 1, X = Math.abs(P[i]) - cx(y), Z = P[i + 2] - cz(y), A = Math.atan2(X, Z); if (w <= 0 || Math.hypot(X, Z) > .15) continue;
+    const o = S(A, y, s), a = S(A + .03, y, s), b = S(A, y + .003, s), u = [a[0] - o[0], a[1] - o[1], a[2] - o[2]], v = [b[0] - o[0], b[1] - o[1], b[2] - o[2]]; let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const l = Math.hypot(...n) || 1, q = (n[0] * s * Math.sin(A) + n[2] * Math.cos(A) < 0 ? -1 : 1) / l;
+    let L = 0; for (let k = 0; k < 3; k++) { P[i + k] += (o[k] - P[i + k]) * w; N[i + k] += (n[k] * q - N[i + k]) * w; L += N[i + k] ** 2; } L = Math.sqrt(L) || 1; for (let k = 0; k < 3; k++) N[i + k] /= L; }
+}
 let geo5 = null; function photoGeo() {
   if (geo5) return geo5; const raw = s => { const q = atob(s), a = new Uint8Array(q.length); for (let i = 0; i < a.length; i++) a[i] = q.charCodeAt(i); return a.buffer; }, g = geo5 = new THREE.BufferGeometry(), F = (a, k) => Float32Array.from(a, v => v * k), n = RD5.n, A = (k, a, c, nm = false) => g.setAttribute(k, new THREE.BufferAttribute(a, c, nm));
   A('position', F(new Int16Array(raw(RD5.p)), 1 / 16000), 3); A('normal', F(new Int8Array(raw(RD5.nr)), 1 / 127), 3); A('aT', F(new Uint16Array(raw(RD5.t)), 1 / 8), 4); A('aTm', new Uint8Array(raw(RD5.m)), 4, true); A('aBi', F(new Uint8Array(raw(RD5.bi)), 1), 4); A('aBw', new Uint8Array(raw(RD5.bw)), 4, true); { // wierzchołki kurtki bez wagi dostają ją od najbliższego sąsiada, inaczej stoją w miejscu, gdy reszta się rusza
     const J = new Uint8Array(raw(RD5.jk)), P = new Int16Array(raw(RD5.p)), n = P.length / 3, no = [], ok = []; for (let i = 0; i < n; i++) { const x = P[i * 3] / 16000, y = P[i * 3 + 1] / 16000, z = P[i * 3 + 2] / 16000; if (y < 1.08 || y > 1.24 || z > -.06 || Math.abs(x) > .16) continue; (J[i * 4] + J[i * 4 + 1] + J[i * 4 + 2] < 6 ? no : ok).push(i); }
-    for (const i of no) { let b = 1e9, k = -1; for (const o of ok) { const d = (P[i * 3] - P[o * 3]) ** 2 + (P[i * 3 + 1] - P[o * 3 + 1]) ** 2 + (P[i * 3 + 2] - P[o * 3 + 2]) ** 2; if (d < b) { b = d; k = o; } } if (b < 320 ** 2) for (let c = 0; c < 4; c++) J[i * 4 + c] = J[k * 4 + c]; } A('aJ', J, 4, true); } g.setIndex(new THREE.BufferAttribute(new Uint16Array(raw(RD5.f)), 1)); return g;
+    for (const i of no) { let b = 1e9, k = -1; for (const o of ok) { const d = (P[i * 3] - P[o * 3]) ** 2 + (P[i * 3 + 1] - P[o * 3 + 1]) ** 2 + (P[i * 3 + 2] - P[o * 3 + 2]) ** 2; if (d < b) { b = d; k = o; } } if (b < 320 ** 2) for (let c = 0; c < 4; c++) J[i * 4 + c] = J[k * 4 + c]; } A('aJ', J, 4, true); } athlete(g); legs(g); g.setIndex(new THREE.BufferAttribute(new Uint16Array(raw(RD5.f)), 1)); return g;
 }
 
 // lżejsza siatka: wierzchołki z jednej komórki schodzą w jeden punkt, zwinięte trójkąty wypadają, a reszta atrybutów jest wspólna
@@ -232,7 +274,7 @@ export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl
       const walk = rst ? ss(.15, .5, sp) * (1 - ss(1.7, 2.6, sp)) : 0, pl = step < .6, wz = pl ? mix(.27, -.21, step / .6) : mix(-.21, .27, ss(0, 1, (step - .6) / .4)), wy = pl ? 0 : .06 * Math.sin((step - .6) / .4 * PI), skim = Math.sin(t * 23 + j) * .012 * e * cl(sp / 6);
       const ox = rst ? .32 : .50, oz = rst ? mix(mix(-.05, .20, ss(.8, 3, sp)), wz, walk) : mix(.34, .20, dn), oy = rst ? .10 + wy * walk + ss(1.8, 3.4, sp) * (.035 + .02 * Math.sin(t * 17)) : mx(.10, .115 + Math.tan(abs(tilt)) * ox * .95) + skim;
       const f = new V3(s * mix(PS.f[0] + .012 * mx(0, kn), ox, e), mix(PS.f[1] + .010 * mx(0, kn), oy, e) + (air ? .02 : 0), mix(PS.f[2] - .018 * mx(0, kn), oz, e)); const cL = Math.cos(p.lean), sL = Math.sin(p.lean), base = frame.position.y + mn((f.z - .07) * p.pitch, (f.z + .19) * p.pitch), floor = x => (.106 + (rst ? wy * walk + ss(1.8, 3.4, sp) * (.03 + .02 * Math.sin(t * 17)) : 0) * e + .008 + .045 * (1 - e) * abs(sL) - base + x * sL) / cL; if (!air) f.y = mx(f.y, floor(f.x)); const D = f.distanceTo(hip), mxL = (uL + lL) * .985; if (D > mxL) f.lerp(hip, 1 - mxL / D);
-      const kx = mix(.17 + 1.75 * mx(0, kn) + .8 * mn(0, kn) + .05 * nz(t, .61, s * 5) * calm + .12 * still, 1.0, e), kh = floor(0) + .03; pole.set(s * kx, .55, mix(1, .85, e)); ik(hip, f, uL, lL, pole, K1);
+      const kx = mix((girl ? .05 : .17) + 1.75 * mx(0, kn) + .8 * mn(0, kn) + .05 * nz(t, .61, s * 5) * calm + .12 * still, 1.0, e), kh = floor(0) + .03; pole.set(s * kx, .55, mix(1, .85, e)); ik(hip, f, uL, lL, pole, K1);
       // kolano nad asfaltem: płynnie chowa się tylko tyle, ile trzeba
       if (!air) for (let i = 0; i < 6 && K1.y < floor(K1.x) - .035; i++) { pole.x *= .72; pole.y += .12; ik(hip, f, uL, lL, pole, K1); }
       orient(l.leg[0], hip, K1, fw3.set(s * .1, 1, .5)); orient(l.leg[1], K1, f, fw3.set(s * mix(.12 + .55 * mx(0, kn), .5, e), .25, 1));
@@ -276,9 +318,9 @@ export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl
   const tail = PH && (() => { const N = 4, L = .080, P = Array.from({ length: N }, () => new V3()), O = P.map(() => new V3()), B0 = RD5.pb, H = new THREE.Matrix4(), CI = new THREE.Matrix4(), CM = new THREE.Matrix4(), g = new THREE.Object3D(), a = new V3(), w = new V3(), fw = new V3(); let init = 0;
     const root = v => v.set(RD5.ph[0], RD5.ph[1] - 1.5, RD5.ph[2]);
     return { bind: out => { for (let i = 0; i < 3; i++) { const q = k => new V3(RD5.ph[0] + B0[k][0], RD5.ph[1] + B0[k][1], RD5.ph[2] + B0[k][2]); orient(g, q(i), q(i + 1), fw.set(0, 0, 1)); g.updateMatrix(); out(13 + i, g.matrix); } },
-      step: (p, dt, t, out) => { CM.multiplyMatrices(hipG.matrix, chest.matrix); H.multiplyMatrices(CM, head.matrix); CI.copy(CM).invert(); root(a).applyMatrix4(H); const sp = p.speed || 0, bt = p.beta || 0, fresh = !init || a.distanceTo(P[0]) > .5; if (fresh) { init = 1; P.forEach((v, i) => { v.copy(a); v.y -= i * L; v.z -= i * .02; O[i].copy(v); }); }
+      step: (p, dt, t, out) => { CM.multiplyMatrices(hipG.matrix, chest.matrix); H.multiplyMatrices(CM, head.matrix); CI.copy(CM).invert(); root(a).applyMatrix4(H); const sp = 14 * (1 - Math.exp(-(p.speed || 0) / 14)), bt = p.beta || 0, fresh = !init || a.distanceTo(P[0]) > .5; if (fresh) { init = 1; P.forEach((v, i) => { v.copy(a); v.y -= i * L; v.z -= i * .02; O[i].copy(v); }); }
         const n = fresh ? 60 : mx(1, Math.ceil(dt / .009)), h = (fresh ? .5 : dt) / n, k = 1.2 + sp * .11; for (let u = 0; u < n; u++) { const tt = t + u * h; P[0].copy(a);
-          for (let i = 1; i < N; i++) { const v = P[i], o = O[i]; w.copy(v).sub(o).multiplyScalar(Math.exp(-3 * h)).clampLength(0, .04); o.copy(v); v.add(w); const gs = Math.sin(tt * (3 + sp * .5) - i) * mn(1, sp / 16) * (2 + sp * .09); w.set(-9.8 * Math.sin(p.lean || 0) + k * (Math.sin(bt) * sp - w.x / h) * .5 + gs, -9.8 * Math.cos(p.lean || 0) + k * (.09 * sp - w.y / h) * .45 + gs * .5, k * (-Math.cos(bt) * sp * .55 - w.z / h) * .5).clampLength(0, 220); v.addScaledVector(w, h * h); }
+          for (let i = 1; i < N; i++) { const v = P[i], o = O[i]; w.copy(v).sub(o).multiplyScalar(Math.exp(-3 * h)).clampLength(0, .04); o.copy(v); v.add(w); const gs = Math.sin(tt * (3 + sp * .5) - i) * mn(1, sp / 16) * (2 + sp * .09); w.set(-9.8 * Math.sin(p.lean || 0) + k * (Math.sin(bt) * sp - w.x / h) * .5 + gs, -9.8 * Math.cos(p.lean || 0) + k * (.03 * sp - w.y / h) * .45 + gs * .5, k * (-Math.cos(bt) * sp * .55 - w.z / h) * .5).clampLength(0, 220); v.addScaledVector(w, h * h); }
           for (let r = 0; r < 4; r++) for (let i = 1; i < N; i++) { w.subVectors(P[i], P[i - 1]).setLength(L); P[i].copy(P[i - 1]).add(w); w.copy(P[i]).applyMatrix4(CI); const zb = -.150 + .062 * mx(0, mn(1, (w.y - .36) / .15)); if (w.y > -.05 && w.y < .56 && w.z > zb && abs(w.x) < .18) { w.z += (zb - w.z) * .6; w.applyMatrix4(CM).sub(P[i]); P[i].add(w); O[i].add(w); } } }
         fw.set(0, .15, 1).transformDirection(H); for (let i = 0; i < 3; i++) { orient(g, P[i], P[i + 1], fw); g.updateMatrix(); out(13 + i, g.matrix); } } }; })();
   let now = [{ speed: 0 }, .016, 0];

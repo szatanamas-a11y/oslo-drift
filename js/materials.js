@@ -308,13 +308,18 @@ export function lookLogo() {
 }
 export function paintMaterial(defines = {}) {
   return mat({ defines,
-    vertexShader: VERT_COMMON + `in vec3 aCol; in vec4 aMat; in float aAO; out vec3 vW,vN,vC,vL; out float vA; flat out vec4 vM; out vec2 vUv;
+    vertexShader: VERT_COMMON + `
+      #ifdef PHOTO
+      out float vH;
+      #endif
+in vec3 aCol; in vec4 aMat; in float aAO; out vec3 vW,vN,vC,vL; out float vA; flat out vec4 vM; out vec2 vUv;
       #ifdef PHOTO
       in vec4 aT,aTm; out vec4 vT,vTm;
       #endif
       void main(){ vec4 w=wpos(); vW=w.xyz; vN=wnrm(normal); vC=aCol; vM=aMat; vA=aAO; vL=position; vUv=uv;
         #ifdef PHOTO
           vM=vec4(0.,.5,0.,20.); vA=1.; vC=vec3(aJ.z,.5,.5); vT=aT; vTm=aTm;
+          vH=dot(step(vec4(12.5),aBi),aBw);
           { vec3 q=position; float in_=dot(vec2(q.x/.155,(q.z+.005)/.108),vec2(q.x/.155,(q.z+.005)/.108)); bool body=max(aJ.x,aJ.y)+aJ.z<.02; if(q.z<.06&&abs(q.x)<.18&&q.y>1.08&&q.y<1.30&&(body?q.y<1.195:in_<.46)) vA=mix(1.,.0,smoothstep(1.10,1.155,q.y)); } // wnętrze kurtki: im głębiej pod nią, tym ciemniej
         #elif defined(SKIN)
           vL=aRest;
@@ -325,6 +330,7 @@ export function paintMaterial(defines = {}) {
         gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: COMMON + OUT + `in vec3 vW,vN,vC,vL; in float vA; flat in vec4 vM; in vec2 vUv; uniform float uBrake; uniform float uKick; uniform sampler2D tLogo; uniform float uFit;
       #ifdef PHOTO
+      in float vH; // kucyk
       in vec4 vT,vTm; uniform sampler2D tPh;
       #endif
       #ifdef RIDER
@@ -491,6 +497,7 @@ export function paintMaterial(defines = {}) {
         #ifdef PHOTO
         else if(k==20){ // faktura zdjęta z planszy: przód, tył i bok mieszane według kierunku powierzchni
           vec3 c=texture(tPh,vT.xw/2048.).rgb;
+          float noga=smoothstep(.415,.45,vL.y)*step(vL.y,.738); c=mix(c,vec3(.38,.245,.185),noga*.9); // nogi: bez cieni namalowanych na zdjęciu, kształt daje sama siatka
           float l=dot(c,vec3(.3,.6,.1)),hh=sqrt(l)*.0035; vec3 dpx=dFdx(vW),dpy=dFdy(vW),r1=cross(dpy,N),r2=cross(N,dpx); float dt=dot(dpx,r1); vec3 gr=sign(dt)*(dFdx(hh)*r1+dFdy(hh)*r2); gr=clamp(gr/max(abs(dt),1e-9),vec3(-20.),vec3(20.)); float gl=length(gr); N=normalize(N-gr*min(1.,.45/max(gl,1e-4))*near*smoothstep(.2,.35,vTm.z)*smoothstep(.05,.25,dot(N,V)));
           { float rd=smoothstep(1.7,2.4,c.r/max(c.g,.01)),lea=max(rd,smoothstep(.10,.03,c.r))*step(vL.y,1.5); float fw=max(fwidth(vL.x)+fwidth(vL.z),fwidth(vL.y)),g1=smoothstep(.0060,.0016,fw),up=1.; vec3 q=mat3(.62,.55,-.56,-.73,.66,-.16,.28,.51,.81)*vL*(up>.5?430.:900.); vec3 b=vec3(tnoise(q.yz),tnoise(q.xz),tnoise(q.xy))-.5; N=normalize(N+b*(up>.5?.06:.03)*g1*near*lea); float m=tnoise(vL.xy*13.+vL.z*9.); c*=1.+.12*(m-.5)*lea; } // ziarno skóry i splot tkaniny
           // ---- krój i materiał: spodenki ze skóry, rajstopy z siatką, mięśnie nóg ----
@@ -519,14 +526,14 @@ export function paintMaterial(defines = {}) {
             vec3 lx=dFdx(vL),ly=dFdy(vL); float sx=sign(vL.x); vec2 ax=vec2(dot(vec2(o.y*sx,-o.x),lx.xz),dot(vec2(o.y*sx,-o.x),ly.xz))/max(dot(o,o),1e-5)*30./6.2831853,vy=vec2(lx.y,ly.y)*58.;
             vec2 fw=vec2(length(ax+vy),length(ax-vy)),w=vec2(.060)+.05*pow(vec2(1.)-min(d*2.,1.),vec2(3.)); vec2 e=max(fw*.75,vec2(.012)),l2=smoothstep(w+e,w-e,vec2(.5)-d)*min(vec2(1.),w*2./max(fw,1e-4)+step(fw,w*2.));
             float ss=min(length(lx)/max(length(dFdx(vW)),1e-6),length(ly)/max(length(dFdy(vW)),1e-6)); knit=max(l2.x,l2.y)*bareA*smoothstep(.22,.50,ss);
-            // mięśnie: rozdział czworogłowego, pasmo z boku, dwugłowy z tyłu, łezka nad kolanem
-            #define GR(a,w) exp(-pow((A0-(a))/(w),2.))
-            float th=smoothstep(.50,.57,y)*smoothstep(.80,.70,y); HH+=bareA*(th*(.0045*GR(.10,.42)-.0050*GR(.72,.17)+.0040*GR(1.18,.32)-.0055*GR(1.78,.16)+.0040*GR(2.45,.38)-.0040*GR(3.08,.16))+.0050*GR(-.75,.42)*smoothstep(.50,.53,y)*smoothstep(.62,.56,y));
-            float den=.66+.26*pow(1.-nv0,1.4)-.10*smoothstep(.10,.0,abs(y-.505)); c=mix(c,vec3(.016,.0125,.013)+c*.05,den*bareA); // rajstopy: na krawędziach ciemniejsze, na kolanie prześwitują
+            float den=.76+.19*pow(1.-nv0,1.4)-.10*smoothstep(.10,.0,abs(y-.505)); c=mix(c,vec3(.016,.0125,.013)+c*.05,den*bareA); // rajstopy: na krawędziach ciemniejsze, na kolanie prześwitują
             c=mix(c,vec3(.008,.0075,.0085),knit*.95); HH+=.0006*knit; }
+          // włosy: zamiast grubych sznurków gładka masa z cienkimi pasmami i miękkim połyskiem
+          float hr=smoothstep(.35,.75,vH); if(hr>0.){ float hx=atan(vL.x,-vL.z-.10),l0=clamp(sqrt(dot(c,vec3(.3,.6,.1)))*1.5,0.,1.),fx=smoothstep(.0040,.0010,fwidth(vL.x)+fwidth(vL.z)); float s1=tnoise(vec2(vL.x*150.+vL.z*90.,vL.y*7.)),s2=tnoise(vec2(vL.x*420.-vL.z*260.,vL.y*11.+3.));
+            vec3 hc=mix(vec3(.115,.066,.034),vec3(.50,.345,.195),clamp(.18+.50*l0+.45*(s1-.5)+.40*(s2-.5)*fx,0.,1.)); hc*=mix(.72,1.08,smoothstep(1.12,1.46,vL.y)); c=mix(c,hc,hr); HH+=hr*(.0012*s1+.0004*s2*fx); N=normalize(mix(N,normalize(N+V*.35),hr*.7)); }
           { vec3 g2=sign(dt)*(dFdx(HH)*r1+dFdy(HH)*r2)/max(abs(dt),1e-9); float l3=length(g2); N=normalize(N-g2*min(1.,.70/max(l3,1e-4))*smoothstep(9.,3.,dist)*smoothstep(.05,.25,dot(N,V))); }
           float leg=bareA*step(.30,vL.y)*step(vL.y,.738);
-          s.alb=min(c,vec3(1.))*.80*(.03+.97*vA*vA); s.rough=clamp(mix(mix(vTm.z,.46,leg),.7,knit)-gloss,.18,1.); s.ao=clamp(vTm.w,.2,1.); s.spec=vA*mix(1.,.65,leg); s.metal=0.; gSheen=.5*leg; }
+          s.alb=min(c,vec3(1.))*.80*(.03+.97*vA*vA); s.rough=clamp(mix(mix(vTm.z,.46,leg),.7,knit)-gloss,.18,1.); s.rough=mix(s.rough,.42,hr); s.ao=clamp(vTm.w,.2,1.); s.spec=vA*mix(1.,.65,leg); s.metal=0.; gSheen=.5*leg; }
         #endif
         else if(k==0){ s.rough*=.85+.3*tnoise(vL.xy*50.+vL.z*40.); }
         #ifdef PHOTO

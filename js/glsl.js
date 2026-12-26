@@ -182,7 +182,7 @@ in vec4 aJ; uniform vec4 uWind; // x siła wiatru 0..1, z faza powolnego oddechu
 // gruba skóra: kurtka nadyma się jako jedna sztywna skorupa, a poły biją jak na zawiasie: całe, ciężko, bez fałdek; wierzch i podszewka idą razem
 vec3 jk(vec3 q){ float w=uWind.x*(1.+.035*sin(uWind.z)),bk=smoothstep(.06,-.04,q.z),up=smoothstep(1.34,1.15,q.y); vec2 a=q.xz-vec2(0.,.03); a/=max(length(a),.03);
   if(aJ.x+aJ.y+aJ.z<.02) return q.y>1.10&&q.y<1.195&&q.z<.06&&abs(q.x)<.18?-vec3(a.x,0.,a.y)*.016*smoothstep(1.10,1.15,q.y):vec3(0.); // tułów pod kurtką odrobinę cofnięty, żeby nie przebijał
-  vec3 o=vec3(a.x,0.,a.y)*mix(.018,.046,bk)*up*aJ.x; o.y+=.050*bk*smoothstep(1.30,1.09,q.y)*aJ.x;
+  vec3 o=vec3(a.x*.55,0.,a.y)*mix(.018,.046,bk)*up*aJ.x; o.y+=.050*bk*smoothstep(1.30,1.09,q.y)*aJ.x;
   o+=vec3(clamp(q.x*14.,-1.,1.)*.014,.012,.0)*aJ.z*smoothstep(1.40,1.10,q.y); o=(o+vec3(0.,.004,-.005)*aJ.w)*w;
   float hg=smoothstep(1.33,1.07,q.y); hg*=hg; float sd=clamp(q.x*6.,-1.,1.),f=uWind.y+uWind.w*sd; // zawias na wysokości łopatek
   o+=(vec3(a.x*.024,.022*bk+.006,a.y*mix(.014,.046,bk))*hg*aJ.x+vec3(0.,.014,0.)*hg*aJ.z)*f; return o; }
