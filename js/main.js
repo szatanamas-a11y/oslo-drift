@@ -105,20 +105,21 @@ async function boot() {
     const m = new THREE.Mesh(g, Mt.puffMaterial()); m.frustumCulled = false; m.renderOrder = 5; Object.assign(m.userData, { noShadow: 1, noRefl: 1 }); scene.add(m); const ps = Array.from({ length: N }, () => ({ l: 0 })); let n = 0;
     const S = 520, sb = new THREE.BufferGeometry(), sp = new Float32Array(S * 12), sa = new Float32Array(S * 4), ss_ = new Float32Array(S * 4), ix = []; for (let i = 0; i < S; i++) { ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); ss_.set([-1, 1, 1, -1], i * 4); } sb.setIndex(ix); sb.setAttribute('position', new THREE.BufferAttribute(sp, 3)); sb.setAttribute('aA', new THREE.BufferAttribute(sa, 1)); sb.setAttribute('aS', new THREE.BufferAttribute(ss_, 1));
     const sk = new THREE.Mesh(sb, Mt.skidMaterial()); sk.frustumCulled = false; sk.renderOrder = 1.5; Object.assign(sk.userData, { noShadow: 1, noRefl: 1 }); scene.add(sk); let si = 0, last = null;
-    const TN = 64, tr = [], tp = new Float32Array(TN * 12), ta = new Float32Array(TN * 8), tg = new THREE.BufferGeometry(), ti = []; for (let c = 0; c < 2; c++) for (let q = 0; q < TN - 1; q++) { const i = c * TN + q; ti.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); } tg.setIndex(ti); tg.setAttribute('position', new THREE.BufferAttribute(tp, 3)); tg.setAttribute('aS', new THREE.BufferAttribute(ta, 2)); const tm = new THREE.Mesh(tg, Mt.trailMaterial()); tm.frustumCulled = false; tm.renderOrder = 6; tm.userData.noShadow = 1; scene.add(tm);
+    const TN = 64, TM = 7, tv = new THREE.Vector3(), tr = [], tp = new Float32Array(2 * TN * TM * 3), ta = new Float32Array(2 * TN * TM * 3), tg = new THREE.BufferGeometry(), ti = []; for (let s = 0; s < 2; s++) for (let i = 0; i < TN - 1; i++) for (let m = 0; m < TM - 1; m++) { const a = (s * TN + i) * TM + m, b = a + TM; ti.push(a, a + 1, b, a + 1, b + 1, b); } tg.setIndex(ti); tg.setAttribute('position', new THREE.BufferAttribute(tp, 3)); tg.setAttribute('aS', new THREE.BufferAttribute(ta, 3)); const tm = new THREE.Mesh(tg, Mt.trailMaterial()); tm.frustumCulled = false; tm.renderOrder = 6; tm.userData.noShadow = 1; scene.add(tm);
     return {
       puff(x, y, z, vx, vy, vz, s, gr, a, life, fall = 0) { const p = ps[n++ % N]; Object.assign(p, { x, y, z, vx, vy, vz, s, gr, a, fall, l: life, L: life, rot: Math.random() * 6, rv: Math.random() - .5, k: Math.random() }); },
       skid(x, y, z, yaw, a) {
         if (a < .04) { last = null; return; } const w = .058, rx = Math.cos(yaw), rz = -Math.sin(yaw), cur = [x - rx * w, y + .018, z - rz * w, x + rx * w, y + .018, z + rz * w, a]; if (!last) { last = cur; return; } if (Math.hypot(cur[0] - last[0], cur[2] - last[2]) < .22) return; if (Math.hypot(cur[0] - last[0], cur[2] - last[2]) > 4) { last = cur; return; }
         const i = si++ % S; sp.set([last[0], last[1], last[2], last[3], last[4], last[5], cur[3], cur[4], cur[5], cur[0], cur[1], cur[2]], i * 12); sa.set([last[6], last[6], a, a], i * 4); last = cur; sb.attributes.position.needsUpdate = sb.attributes.aA.needsUpdate = true;
       },
-      // czerwona smuga za tylnym światłem: ostatnie położenia lampy, zawsze bokiem do kamery
-      trail(v, a, dt, eye, TL) {
-        for (const q of tr) q.t += dt; while (tr.length && tr[tr.length - 1].t > TL) tr.pop(); if (tr.length && Math.hypot(tr[0].x - v.x, tr[0].y - v.y, tr[0].z - v.z) > 6) tr.length = 0; if (a > .01 || tr.length) tr.unshift({ x: v.x, y: v.y, z: v.z, a, t: 0 }); if (tr.length > TN) tr.pop(); const n = tr.length; tm.visible = n > 2 && tr.some(q => q.a > .02); if (!tm.visible) return;
-        // dwie wstęgi od końców lampy, dokładnie po torze, którym przejechała
-        for (let c = 0; c < 2; c++) { let D = 0; for (let i = 0; i < n; i++) { const q = tr[i], u = tr[Math.max(0, i - 1)], w = tr[Math.min(n - 1, i + 1)], dx = u.x - w.x, dy = u.y - w.y, dz = u.z - w.z, dl = Math.hypot(dx, dz) || 1; if (i) D += Math.hypot(q.x - u.x, q.y - u.y, q.z - u.z); const E = Math.min(D, 2.5), o = (c ? 1 : -1) * (.050 + .025 * E), X = q.x + dz / dl * o, Y = q.y, Z = q.z - dx / dl * o, ex = eye.x - X, ey = eye.y - Y, ez = eye.z - Z; let sx = dy * ez - dz * ey, sy = dz * ex - dx * ez, sz = dx * ey - dy * ex; const l = Math.hypot(sx, sy, sz) || 1, k = 1 - q.t / TL, W = .060 * (.55 + .45 * k) / l, al = q.a * k ** 1.3; sx *= W; sy *= W; sz *= W; const b = c * TN + i; tp.set([X + sx, Y + sy, Z + sz, X - sx, Y - sy, Z - sz], b * 6); ta.set([-1, al, 1, al], b * 4); }
-          for (let i = n; i < TN; i++) { const b = c * TN + i, e = (c * TN + n - 1) * 6; tp.copyWithin(b * 6, e, e + 6); ta.set([0, 0, 0, 0], b * 4); } }
-        tg.attributes.position.needsUpdate = tg.attributes.aS.needsUpdate = true;
+      // smuga za tylnym światłem: kształt listew lampy przeciągnięty po torze jazdy; dalej od motocykla szerszy, bledszy i coraz bardziej rozmyty
+      trail(lamp, M, a, dt, TL) {
+        const S = lamp.length, q = { a, t: 0, D: 0, p: new Float32Array(S * TM * 3) }; lamp.forEach((l, s) => l.forEach((v, m) => tv.copy(v).applyMatrix4(M).toArray(q.p, (s * TM + m) * 3)));
+        for (const o of tr) o.t += dt; while (tr.length && tr[tr.length - 1].t > TL) tr.pop(); if (tr.length && (tr[0].p.length !== q.p.length || Math.hypot(tr[0].p[0] - q.p[0], tr[0].p[1] - q.p[1], tr[0].p[2] - q.p[2]) > 6)) tr.length = 0; if (a > .01 || tr.length) tr.unshift(q); if (tr.length > TN) tr.pop();
+        const n = tr.length; tm.visible = n > 2 && tr.some(o => o.a > .02); if (!tm.visible) return; let D = 0;
+        for (let i = 0; i < TN; i++) { const o = tr[Math.min(i, n - 1)], w = tr[Math.max(0, Math.min(i, n - 1) - 1)]; if (i && i < n) D += Math.hypot(o.p[0] - w.p[0], o.p[1] - w.p[1], o.p[2] - w.p[2]); const u = Math.min(1, D / 1.5), g = 1 + 1.5 * u, al = i < n ? o.a * (1 - o.t / TL) ** 1.3 * (1 - .85 * u ** .6) : 0;
+          for (let s = 0; s < S; s++) { const c = s * TM * 3, e = c + (TM - 1) * 3, x = (o.p[c] + o.p[e]) / 2, y = (o.p[c + 1] + o.p[e + 1]) / 2, z = (o.p[c + 2] + o.p[e + 2]) / 2; for (let m = 0; m < TM; m++) { const b = ((s * TN + i) * TM + m) * 3, k = c + m * 3; tp[b] = x + (o.p[k] - x) * g; tp[b + 1] = y + (o.p[k + 1] - y) * g; tp[b + 2] = z + (o.p[k + 2] - z) * g; ta[b] = m / (TM - 1) * 2 - 1; ta[b + 1] = al; ta[b + 2] = u; } } }
+        tg.setDrawRange(0, S * (TN - 1) * (TM - 1) * 6); tg.attributes.position.needsUpdate = tg.attributes.aS.needsUpdate = true;
       },
       update(dt) { ps.forEach((p, i) => { if (p.l > 0) { p.l -= dt; p.vy -= p.fall * dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.fall && p.y < .02) p.l = Math.min(p.l, .04); p.z += p.vz * dt; const d = Math.exp((p.fall ? -.5 : -1.7) * dt); p.vx *= d; p.vy *= d; p.vz *= d; p.s += p.gr * dt; p.rot += p.rv * dt; const t = Math.max(0, p.l / p.L); P.setXYZW(i, p.x, p.y, p.z, p.s); Q.setXYZW(i, p.a * t * t * Math.min(1, (1 - t) * 9 + .15), p.rot, p.k, 0); } else { P.setXYZW(i, 0, -50, 0, 0); Q.setXYZW(i, 0, 0, 0, 0); } }); P.needsUpdate = Q.needsUpdate = true; },
     };
@@ -225,7 +226,7 @@ async function boot() {
       const bump = Math.abs(phys.suspV); if (bump > .55 && phys.grounded && phys.landed < 1) hap.hit(24, clamp(bump * .5, .25, .8));
       hap.update(dt, Math.max(dr > .12 ? .16 + .42 * dr * clamp(vel / 12, .4, 1) : 0, phys.donut * .6, phys.burn > .3 ? .5 : 0, pR * spd * .7));
     }
-    if (playing) { bike.tailL.getWorldPosition(v4); const li = lite(), hot = clamp((li - .22) / .78, 0, 1); /* przy połowie prędkości ledwo widoczna, pełna dopiero przy maksymalnej */ fx.trail(v4, li > 0 ? (.06 + .90 * hot ** 2.2) * Math.min(1, li / .22) : 0, dt, v3.set(...(chase.pos || [0, 2, 0])), .12 + .46 * hot); }
+    if (playing) { bike.tailL.getWorldPosition(v4); const li = lite(), hot = clamp((li - .22) / .78, 0, 1); /* przy połowie prędkości ledwo widoczna, pełna dopiero przy maksymalnej */ fx.trail(bike.lamp, bike.frame.matrixWorld, li > 0 ? (.06 + .52 * hot ** 2.2) * Math.min(1, li / .22) : 0, dt, .12 + .46 * hot); }
     pipe.lens.update(dt, playing ? vel : 0);
     fx.update(dt);
   }
@@ -236,7 +237,7 @@ async function boot() {
       cam.position.set(q[0], 1.18 + .05 * Math.sin(t * .27), q[1]); cam.up.set(0, 1, 0); cam.lookAt(w[0], .56, w[1]); cam.fov = por ? 52 : 36.5; }
     else { cam.position.set(...chase.pos); cam.up.set(0, 1, 0); cam.lookAt(...chase.look); cam.rotateZ(-chase.roll * -1); cam.fov = chase.fov; }
     cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-    bike.headL.getWorldPosition(G.uHeadP.value); G.uHeadD.value.set(0, -.085, 1).transformDirection(bike.steerIn.matrixWorld); bike.tailL.getWorldPosition(G.uTailP.value); G.uTailC.value.setRGB(1, .05, .03, THREE.LinearSRGBColorSpace).multiplyScalar(.25 + G.uBrake.value * .8 + (started ? .9 * lite() ** 2.5 : 0));
+    bike.headL.getWorldPosition(G.uHeadP.value); G.uHeadD.value.set(0, -.085, 1).transformDirection(bike.steerIn.matrixWorld); bike.tailL.getWorldPosition(G.uTailP.value); G.uTailC.value.setRGB(1, .05, .03, THREE.LinearSRGBColorSpace).multiplyScalar(.25 + G.uBrake.value * .8 + (started ? .6 * lite() ** 2.5 : 0));
     for (const d of details) { const s = d.geometry.boundingSphere; d.visible = s.center.distanceTo(cam.position) < s.radius + 75; }
     const fy = started ? chase.yaw : 0, k = started ? 24 : 0; if (started) focus.set(phys.x + Math.sin(fy) * k, phys.y + 2, phys.z + Math.cos(fy) * k); else focus.set(stage3.S[0], 1, stage3.S[1]); renderer.info.reset();
     const fast = started ? clamp((phys.speed - 27.8) / 22.2, 0, 1) : 0; // 0 przy 100 km/h, 1 przy 180

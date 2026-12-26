@@ -500,6 +500,6 @@ export function puffMaterial() {
 // smuga za tylnym światłem: wstęga zwrócona do kamery, gorący rdzeń i miękka czerwona poświata
 export function trailMaterial() {
   return mat({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    vertexShader: `in vec2 aS; out vec2 vS; out float vZ; void main(){ vS=aS; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); vZ=gl_Position.w; }`,
-    fragmentShader: OUT + `in vec2 vS; in float vZ; void main(){ float s=vS.x*vS.x,e=1.-s; float a=vS.y*smoothstep(.26,.6,vZ); vec3 c=vec3(3.4,.045,.025)*exp(-s*5.)*e+vec3(5.,.75,.42)*exp(-s*60.); oCol=vec4(c*a,1.); }` });
+    vertexShader: `in vec3 aS; out vec3 vS; out float vZ; void main(){ vS=aS; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); vZ=gl_Position.w; }`,
+    fragmentShader: OUT + `in vec3 vS; in float vZ; void main(){ float s=abs(vS.x),u=vS.z; float f=mix(smoothstep(1.,.45,s),exp(-s*s*3.6)*smoothstep(1.,.4,s),smoothstep(0.,.30,u)); float a=vS.y*f*smoothstep(.26,.7,vZ); vec3 c=mix(vec3(1.9,.13,.07),vec3(1.25,.018,.012),smoothstep(0.,.12,u)); oCol=vec4(c*a,1.); }` });
 }

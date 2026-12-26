@@ -47,7 +47,7 @@ export class BikePhysics {
     Object.assign(this, {
       x, z, y: this.world.height(x, z, 99), yaw, vx: 0, vz: 0, vy: 0, r: 0,
       steer: 0, delta: 0, lean: 0, leanV: 0, pitch: 0, pitchV: 0, susp: 0, suspV: 0, foot: 1, footSide: 1,
-      beta: 0, gear: 0, rpm: 1600, throttle: 0, shiftT: 0, drift: 0, slide: 0, air: 0,
+      beta: 0, gear: 0, rpm: 1600, throttle: 0, shiftT: 0, hic: 0, hicV: 0, hicS: 0, regrip: 0, brkT: 0, drift: 0, slide: 0, air: 0,
       wheelF: 0, wheelR: 0, spinR: 0, ax: 0, az: 0, aLong: 0, aLat: 0, slopePitch: 0,
       impact: 0, landed: 0, grounded: true, speed: 0,
       up: 0, upV: 0, nose: 0, hop: false, wasUp: 0, jumped: 0, jx: x, jz: z, thump: 0, loose: 0, sliding: false, kick: 0, offT: 9, onT: 0, calmT: 0, kickDir: 0, cue: this.cue || 0, donut: 0, spun: 0, burn: 0, skid: 0, skidT: 0, ctrT: 0, sit: 0, sitT: 9, sitS: this.sitS || 1, brk: 0, brkS: this.brkS || 1,
@@ -69,7 +69,9 @@ export class BikePhysics {
     let vS = this.vx * cy - this.vz * sy;     // w bok (+ = lewo)
     const speed = Math.hypot(vL, vS), av = Math.abs(vL);
 
-    this.throttle = damp(this.throttle, input.gas, input.gas > this.throttle ? 5 : 10, dt);
+    // hamulec wygrywa z gazem: przy obu przyciskach silnik odpuszcza, dopiero prawie w miejscu można palić gumę i kręcić kółka
+    const bk = clamp(input.brake * 1.6 - 0.3, 0, 1) * clamp((speed - 6.5) / 2, 0, 1) * (1 - this.donut), gas = input.gas * (1 - bk);
+    this.throttle = damp(this.throttle, gas, gas > this.throttle ? 5 : 10 + 14 * bk, dt);
     // Skręt narasta z ograniczoną prędkością: motocykl trzeba najpierw położyć.
     // Im szybciej jedzie, tym wolniej się kładzie; w drifcie kontra jest żwawsza.
     const slipping = Math.max(this.loose, this.skid); // w poślizgu kierownica reaguje od razu, żeby dało się kontrować
@@ -88,16 +90,18 @@ export class BikePhysics {
     }
     // Mocny hamulec blokuje tylne koło: na wprost ogon lekko pływa, w skręcie wyjeżdża bokiem.
     // Puszczenie hamulca kończy uślizg, a dodanie gazu w tym momencie przechodzi w drift.
-    const lock = this.grounded && this.up < 0.1 && !this.donut && input.gas < 0.3 ? clamp((input.brake - 0.45) / 0.35, 0, 1) * clamp((speed - 3.5) / 4, 0, 1) * (vL > 0 ? 1 : 0) : 0;
-    if (!this.sliding && this.skid > 0.25 && Math.abs(this.beta) > 0.1 && input.gas > 0.3 && speed > 6 && turning) { this.sliding = true; this.kick = 0.15; this.calmT = 0; this.kickDir = Math.sign(this.steer); this.cue++; }
+    const lock = this.grounded && this.up < 0.1 && !this.donut && gas < 0.3 ? clamp((input.brake - 0.45) / 0.35, 0, 1) * clamp((speed - 3.5) / 4, 0, 1) * (vL > 0 ? 1 : 0) : 0;
+    if (!this.sliding && this.skid > 0.25 && Math.abs(this.beta) > 0.1 && gas > 0.3 && speed > 6 && turning) { this.sliding = true; this.kick = 0.15; this.calmT = 0; this.kickDir = Math.sign(this.steer); this.cue++; }
     // lądowanie: motocykl siada na zawieszeniu, a tył na chwilę wyjeżdża bokiem i sam wraca
     this.sitT += dt; if (this.sitT > 0.38 || !this.grounded) this.sit = damp(this.sit, 0, this.grounded ? 3.4 : 12, dt);
     if (this.sit > 0.3 && Math.abs(this.steer) > 0.2) this.sitS = -Math.sign(this.steer);
     // strona, w którą zarzuca tył przy hamowaniu: za skrętem, a na wprost raz w jedną, raz w drugą
-    if (this.brk < 0.03 && lock > 0.1) this.brkS = Math.abs(this.steer) > 0.08 ? -Math.sign(this.steer) : -this.brkS; else if (Math.abs(this.steer) > (-this.steer * this.brkS < 0 ? 0.58 : 0.2)) this.brkS = -Math.sign(this.steer);
-    this.brk = damp(this.brk, lock, lock > this.brk ? 7 : 6, dt);
+    this.brkT = lock > 0.1 ? (this.brkT || 0) + dt : 0;
+    if (this.brkT > 0 && this.brkT < 0.4 && Math.abs(this.steer) > 0.12) this.brkS = -Math.sign(this.steer); // na początku hamowania gałka od razu wybiera stronę
+    else if (this.brk < 0.03 && lock > 0.1) this.brkS = Math.abs(this.steer) > 0.08 ? -Math.sign(this.steer) : -this.brkS; else if (Math.abs(this.steer) > (-this.steer * this.brkS < 0 ? 0.58 : 0.2)) this.brkS = -Math.sign(this.steer);
+    this.brk = damp(this.brk, lock, lock > this.brk ? 12 : 6, dt);
     const slip = Math.max(lock, this.grounded ? this.sit * 0.95 * clamp((speed - 3) / 4, 0, 1) : 0);
-    this.skid = damp(this.skid, slip, slip > this.skid ? 9 : 5, dt); this.skidT = this.skid > 0.05 ? this.skidT + dt : 0;
+    this.skid = damp(this.skid, slip, slip > this.skid ? 15 : 5, dt); this.skidT = this.skid > 0.05 ? this.skidT + dt : 0;
     // palenie gumy: gaz z hamulcem i skręt od razu zaczynają kółko w miejscu
     this.burn = input.gas > 0.5 && input.brake > 0.5 && speed < 8 && this.grounded ? 1 : 0;
     if (this.burn && turning && !this.sliding) { this.sliding = true; this.kick = 0; this.calmT = 0; this.cue++; }
@@ -122,10 +126,11 @@ export class BikePhysics {
     const wheelRpm = Math.max(vL, 0) / S.rWheel * ratio * 9.549;
     const slipRpm = this.slide * this.throttle * 1800 + (this.donut + this.burn) * this.throttle * 4200 + (this.gear === 0 ? this.throttle * 2600 * clamp(1 - av / 6, 0, 1) : 0);
     this.rpm = damp(this.rpm, clamp(wheelRpm + slipRpm * S.top / 10300, S.idle, S.top), 22, dt);
-    this.shiftT = Math.max(0, this.shiftT - dt);
+    const shW = this.shiftT; this.shiftT = Math.max(0, this.shiftT - dt); this.regrip = Math.max(0, (this.regrip || 0) - dt);
+    if (shW && !this.shiftT) { this.hicV += this.hicS * 34; if (this.hicS > 0) this.regrip = 0.12; } // sprzęgło puszcza: szarpnięcie w drugą stronę
     if (!this.shiftT) {
-      if (wheelRpm > S.up && this.gear < 5) { this.gear++; this.shiftT = 0.16; }
-      else if (this.gear > 0 && wheelRpm < S.dn - (1 - this.throttle) * 1200) { this.gear--; this.shiftT = 0.1; }
+      if (wheelRpm > S.up && this.gear < 5) { this.gear++; this.shiftT = 0.16; this.hicS = (0.35 + 0.65 * this.throttle) * (1.15 - 0.11 * this.gear); this.hicV -= this.hicS * 24; }
+      else if (this.gear > 0 && wheelRpm < S.dn - (1 - this.throttle) * 1200) { this.gear--; this.shiftT = 0.1; this.hicS = -0.45; this.hicV -= 7; }
     }
 
     const beta = speed > 2 ? Math.atan2(vS, Math.max(av, 0.5)) * Math.sign(vL || 1) : 0;
@@ -158,6 +163,8 @@ export class BikePhysics {
       drive = this.shiftT ? 0 : S.torque(this.rpm) * ratio / S.rWheel * this.throttle * 0.94 * (1 + S.boost * clamp((vL - 22) / 18, 0, 1));
       const pull = this.shiftT ? this.pullS || 0 : (this.pullS = vL > S.vmax * 0.995 || speed > S.vmax ? 0 : Math.min(S.torque(clamp(Math.max(speed, 0) / S.rWheel * ratio * 9.549, S.idle, S.up)) * ratio / S.rWheel * 0.94 * (1 + S.boost * clamp((speed - 22) / 18, 0, 1)), S.muGrip * Nr0 * 1.3) / S.mass); // tyle ciągnie silnik na wprost przy tej prędkości
       drive *= lerp(1, S.tc, Math.max(this.slide, this.loose * 0.8) * clamp((speed - 9) / 5, 0, 1)); // kontrola trakcji: mocny silnik nie rozpędza motocykla w drifcie
+      if (this.burn && !this.sliding) drive *= 0.12; // oba przyciski na wprost: tylne koło mieli, przód trzyma
+      if (this.regrip > 0) drive *= 1.3; // sprzęgło łapie po zmianie biegu
       if (vL > S.vmax) drive = 0;
       const rearBrake = input.brake * 0.35 * (1 - this.donut);
       const muF = lerp(S.muFGrip, S.muF, this.loose) * w.grip, muR = lerp(S.muGrip, S.muSlide, this.loose) * w.grip;
@@ -230,7 +237,7 @@ export class BikePhysics {
 
       if (this.skid > 0.02 || this.sitT < 1.5) {
         // kąt, o który prosi skręt, plus kołysanie ogona, które z czasem słabnie
-        const str = clamp(1 - Math.abs(this.steer) * 2.2, 0, 1), q = Math.max(this.sitT < 1.5 ? 0.45 * str : 0, this.skid * (1 - this.slide * this.throttle), this.skid * this.sit * (1 - this.loose)), tail = this.brkS * this.brk * (0.72 + 0.20 * Math.sin(this.skidT * 5.2 - 0.8)) * str * clamp((speed - 2) / 7, 0, 1);
+        const str = clamp(1 - Math.abs(this.steer) * 2.2, 0, 1), q = Math.max(this.sitT < 1.5 ? 0.45 * str : 0, this.skid * (1 - this.slide * this.throttle), this.skid * this.sit * (1 - this.loose)), tail = this.brkS * this.brk * (0.88 + 0.20 * Math.sin(this.skidT * 5.2 - 0.8)) * str * clamp((speed - 2) / 7, 0, 1);
         // na wprost tor zostaje prosty, kołysze się tylko ogon
         // tor jazdy idzie za gałką, także w kontrze
         const aN = (ay * Math.cos(beta) - ax * Math.sin(beta) - this.steer * 17 * clamp(speed / 7, 0, 1)) * Math.max((this.sitT < 1.5 || this.brk > 0.05 ? 1 : q) * str, this.skid * (1 - this.loose)); ay -= aN * Math.cos(beta); ax += aN * Math.sin(beta);
@@ -240,7 +247,7 @@ export class BikePhysics {
       }
       aim();
       // dociążone opony i skrzywiony tył hamują razem mocniej, niż wynika z samego przodu
-      if (speed > 0.5 && vL > 0) { const k = input.brake * (1 - 0.6 * fUp) * (1 - this.donut) * (1 - this.throttle) * 4.4 * clamp(speed / 3, 0, 1) * (1 - 0.35 * clamp(Math.abs(beta) / 0.9, 0, 1)) / speed; ax -= vL * k; ay -= vS * k; }
+      if (speed > 0.5 && vL > 0) { const k = input.brake * (1 - 0.6 * fUp) * (1 - this.donut) * (1 - this.throttle) * 8.2 * clamp(speed / 3, 0, 1) * (1 - 0.22 * clamp(Math.abs(beta) / 0.9, 0, 1)) / speed; ax -= vL * k; ay -= vS * k; }
 
       // zjazd / podjazd
       const g = w.gradient(this.x, this.z, this.y);
@@ -360,7 +367,9 @@ export class BikePhysics {
     // nurkowanie widelca / unoszenie koła
     const pT = clamp(this.aLong * 0.006, -0.05, 0.03) + clamp(this.aLong - 4.8, 0, 3) * 0.05 * (1 - this.slide);
     this.pitchV += ((pT - this.nose) * 120 - this.pitchV * 14) * dt;
-    this.nose += this.pitchV * dt; this.pitch = this.nose + this.up;
+    // czkawka przy zmianie biegu: motocykl kiwa się przód-tył na zawieszeniu i szybko się uspokaja (1 = pełne szarpnięcie)
+    this.hicV += (-this.hic * 625 - this.hicV * 9) * dt; this.hic = clamp(this.hic + this.hicV * dt, -1.3, 1.3);
+    this.nose += this.pitchV * dt; this.pitch = this.nose + this.up + (this.grounded ? this.hic * (this.hic > 0 ? 0.016 : 0.022) : 0);
     this.suspV += ((-0.15 * this.sit - this.susp) * lerp(260, 110, this.sit) - this.suspV * 17) * dt;
     this.susp = clamp(this.susp + this.suspV * dt, -0.11 - 0.06 * this.sit, 0.06);
 

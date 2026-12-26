@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { Buf } from './city.js';
 import { buildRider } from './rider.js';
-import { buildPanigale, sportWheel, GEO as PG } from './panigale.js';
+import { buildPanigale, lampPani, sportWheel, GEO as PG } from './panigale.js';
 import { panel, smooth, text, bakeAO, wind, pz, py } from './panels.js';
 
 export const PAINT = { position: 3, normal: 3, uv: 2, aCol: 3, aMat: 4, aAO: 1 };
@@ -264,7 +264,7 @@ export function buildBike(paint, skin = paint, flesh = null, kind = 'svart', loo
     const wR = .045 * Math.sin(p.lean); lean.position.set(-wR, 0, 0);
     // gaz: obrót wokół tylnej osi i lekkie przednie koło; hamulec: ugięty widelec
     const th = -p.pitch, sT = Math.sin(th), cT = Math.cos(th), pz0 = p.pitch > 0 ? RZ : 0, py0 = p.pitch > 0 ? RR : 0; body.rotation.set(th, 0, 0);
-    body.position.set(0, p.susp + py0 - (py0 * cT - pz0 * sT), pz0 - (py0 * sT + pz0 * cT)); const lift = p.pitch > 0 ? Math.min(.025, (FZ - RZ) * p.pitch) : FZ * p.pitch;
+    body.position.set(0, p.susp + py0 - (py0 * cT - pz0 * sT), pz0 - (py0 * sT + pz0 * cT) + (p.hic || 0) * .020); const lift = p.pitch > 0 ? Math.min(.025, (FZ - RZ) * p.pitch) : FZ * p.pitch;
     Q.setFromAxisAngle(ax, p.delta * 1.05 + drv.micro(p, t)); steer.quaternion.copy(Q);
     fw.position.y = FR - p.susp * .9 - lift; fwm.rotation.x = p.wheelF; rwm.rotation.x = p.wheelR;
     stand.visible = !!p.show; if (p.show) { lean.updateMatrix(); body.updateMatrix(); const [x, z, a] = p.show.at; OM.multiplyMatrices(lean.matrix, body.matrix).invert().multiply(OY.makeRotationY(a).setPosition(x, 0, z)); own.matrix.copy(OM); } else own.matrix.identity(); own.matrixWorldNeedsUpdate = true;
@@ -273,5 +273,6 @@ export function buildBike(paint, skin = paint, flesh = null, kind = 'svart', loo
   root.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
   const headL = new THREE.Object3D(); if (sport) { headL.position.set(0, .74, 1.0); body.add(headL); } else { headL.position.set(0, .823, .56); steerIn.add(headL); } const tailL = new THREE.Object3D(); tailL.position.set(0, sport ? 1.0 : .80, sport ? -.84 : -.79); body.add(tailL); const contact = new THREE.Object3D(); contact.position.set(0, .03, RZ); lean.add(contact);
   const riderParts = drv.parts;
-  return { root, update, headL, tailL, contact, steerIn, riderParts, frame: body, wheels: [fwm, rwm], rag: drv.rag };
+  const lamp = (sport ? lampPani() : [[[-.052, py(268), pz(151) - .012], [.052, py(268), pz(151) - .012]]]).map(l => new THREE.CatmullRomCurve3(l.map(q => new V3(...q))).getPoints(6)); // linie świecących listew
+  return { root, update, headL, tailL, lamp, contact, steerIn, riderParts, frame: body, wheels: [fwm, rwm], rag: drv.rag };
 }

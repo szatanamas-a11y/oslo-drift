@@ -1,0 +1,8 @@
+// hamowanie: droga, czas, opóźnienie i kąt uślizgu. node test/hamuj.mjs
+import { BikePhysics, PANIGALE, SPEC } from '../js/physics.js';
+const world = new Proxy({ height: () => 0, gradient: () => [0, 0], grip: 1 }, { get: (t, k) => k in t ? t[k] : () => null });
+for (const [n, S] of [['PANI', PANIGALE], ['MARK', SPEC]]) for (const kmh of [60, 100, 170]) for (const [c, i, pre] of [['prosto', {}, 0], ['skręt .5', { steer: .5 }, 0], ['pełny skręt', { steer: 1 }, 0], ['z gazem', { gas: 1 }, 0], ['w drifcie', { steer: 1 }, 1], ['drift+gaz', { steer: 1, gas: 1 }, 1], ['pół hamulca', { brake: .5 }, 0]]) {
+  const b = new BikePhysics(world, S); b.vz = kmh / 3.6; b.gear = Math.min(5, Math.floor(kmh / 45)); const st = (q, i, f) => { for (let k = 0; k < q * 60; k++) { b.step(1 / 60, { steer: 0, gas: 0, brake: 0, lift: 0, ...i }); if (f && f(k)) return; } };
+  st(.3, { gas: .5 }); if (pre) { st(.3, { steer: 1, gas: 1 }); st(.1, { steer: 1 }); st(.5, { steer: 1, gas: 1 }); }
+  const v0 = b.kmh, a0 = Math.atan2(b.vx, b.vz); let d = 0, T = 0, mb = 0, tb = 0, v1 = 0, r = 0; st(8, { brake: 1, ...i }, k => { d += b.speed / 60; T = k / 60; if (k === 59) v1 = b.kmh; const B = Math.abs(b.beta); if (b.speed > 4 && B > mb) mb = B; if (!tb && B > .3) tb = T; r = Math.max(r, Math.abs(b.r)); return b.speed < .8; });
+  console.log(n, String(kmh).padStart(3), c.padEnd(12), `${v0.toFixed(0)}→${v1.toFixed(0)} po 1 s, stop ${T.toFixed(1)} s ${d.toFixed(0)} m (${(v0 / 3.6 / Math.max(T, .1) / 9.81).toFixed(2)} g), uślizg ${(mb * 57.3).toFixed(0)}°, >17° po ${tb ? tb.toFixed(2) : '-'} s, obrót toru ${((Math.atan2(b.vx, b.vz) - a0) * 57.3).toFixed(0)}°`); }

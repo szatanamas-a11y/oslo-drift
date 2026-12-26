@@ -192,7 +192,7 @@ export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl
     const lead = mix(p.lean, p.steer * .95 * cl(sp / 6), .72), cor = cl(abs(lead) * 1.75) * grip * (1 - slow), beta = cl(p.beta, -1.1, 1.1) * cl(sp / 4), long = cl(p.aLong, -11, 8);
     const acc = cl(long / 5) * (1 - .6 * dr), brk = cl(-long / 9), jerk = cl((long - lastLong) / mx(dt, .001) * .02, -1, 1); lastLong = long;
     if (cue === null) cue = p.cue; if (p.cue !== cue) { cue = p.cue; kick = 1; } kick = mx(0, kick - dt * 2.6);
-    if (p.shiftT && !shiftWas) shiftK = 1; shiftWas = p.shiftT; shiftK = mx(0, shiftK - dt * 5);
+    const hic = cl(p.hic || 0, -1.3, 1.3) * am; if (p.shiftT && !shiftWas) shiftK = 1; shiftWas = p.shiftT; shiftK = mx(0, shiftK - dt * 5); // stopa wrzuca bieg
     if (sp > .15) step = (step + sp * dt / .8) % 1; idle = sp < .4 && p.throttle < .08 ? idle + dt : 0;
     // ruchy własne: oddech, wiatr, nierówności, przesiadanie się, rozglądanie
     const ride = cl(sp / 9) * am, wind = ss(12, 32, sp) * am, still = cl(1 - sp / 1.5) * am, br = Math.sin(t * mix(1.7, 2.5, ride)) * am, sv = cl(p.suspV, -2.5, 2.5) * am;
@@ -200,15 +200,15 @@ export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl
     const calm = am * (1 - cor) * grip * (1 - .5 * wind), gy = spr('gy', gl.y * calm, 9, .85, dt), gp = spr('gp', gl.p * calm, 9, .85, dt), buzz = Math.sin(t * 90) * .0012 * (p.rpm / 9000) * am;
     // biodra: miednica cofnięta i pochylona, w zakręcie zsuwa się z siodła do środka
     const hx = spr('hx', lead * .118 * grip * (1 - slow) + fS * .035 * slow - p.lean * .15 * dr + p.steer * .10 * dn, 11.5, .72, dt) + .010 * nz(t, .43, 2) * calm * mix(.6, 1.5, still);
-    const hzz = spr('hz', -.335 + PS.hz - .035 * acc - .09 * cl(p.up || 0) + .060 * brk - .030 * ss(20, 38, sp) + .085 * dr + .05 * dn + .055 * slow, 9, .65, dt) + .008 * nz(t, .31, 5) * calm, hy = spr('hy', .900 + PS.hy - p.susp * .55 * (1 - (p.sit || 0)) + .085 * air + .040 * dr + .020 * kick + .014 * cl(-p.suspV, 0, 3) + .012 * cor, 13, .42, dt) + buzz;
+    const hzz = spr('hz', -.335 + PS.hz - .035 * acc - .09 * cl(p.up || 0) + .060 * brk - .030 * ss(20, 38, sp) + .085 * dr + .05 * dn + .055 * slow, 9, .65, dt) + .008 * nz(t, .31, 5) * calm, hy = spr('hy', .900 + PS.hy - p.susp * .55 * (1 - (p.sit || 0)) + .085 * air + .040 * dr + .020 * kick + .014 * cl(-p.suspV, 0, 3) + .012 * cor, 13, .42, dt) + buzz + .016 * mx(-.25, spr('shy', abs(hic), 19, .32, dt)); // przy zmianie biegu ciało lekko podskakuje w siodle
     hipG.position.set(hx, hy, hzz); hipG.rotation.set(spr('hp', .43 + PS.hp + .07 * acc + .10 * ss(18, 40, sp) - .05 * brk - .17 * slow - .10 * dr, 9, .7, dt), spr('hyw', lead * .24 * grip * (1 - slow) + beta * .20, 11, .75, dt), spr('hr', -lead * .07 * grip * (1 - slow) + p.lean * .34 * dr, 11, .7, dt) + .014 * nz(t, .43, 2) * calm * (1 + still), 'YXZ');
     // tułów: przy gazie kładzie się nad bak, przy hamowaniu odgina się i zapiera na rękach; szarpnięcie na chwilę rzuca go w przeciwną stronę
-    const pitch = spr('cp', mn(PS.max - hipG.rotation.x, .30 + PS.cp + .30 * acc + .30 * ss(14, 38, sp) - .20 * brk - jerk * .10 + .10 * cor - .12 * dr - .12 * air + .42 * cl(p.up || 0, -.2, .6) + .10 * kick - .15 * slow), 9, .55, dt) + br * mix(.007, .017, still) + .010 * nz(t, 6.1, 1) * wind + spr('sv', sv * .035, 14, .4, dt) + .035 * shiftK * (1 - shiftK) * 4;
+    const pitch = spr('cp', mn(PS.max - hipG.rotation.x, .30 + PS.cp + .30 * acc + .30 * ss(14, 38, sp) - .20 * brk - jerk * .10 + .10 * cor - .12 * dr - .12 * air + .42 * cl(p.up || 0, -.2, .6) + .10 * kick - .15 * slow), 9, .55, dt) + br * mix(.007, .017, still) + .010 * nz(t, 6.1, 1) * wind + spr('sv', sv * .035, 14, .4, dt) - .075 * spr('sh', hic, 15, .30, dt);
     chest.rotation.set(pitch, spr('cy', lead * .16 * grip * (1 - slow) + beta * .42 + p.delta * .30, 11, .6, dt) + .020 * nz(t, .57, 3) * calm * (1 + 1.4 * still) + gy * .16, spr('cr', -lead * .12 * grip * (1 - slow) + p.lean * .50 * dr + p.steer * .10 * dn, 11, .6, dt) + .013 * nz(t, 4.7, 6) * wind + .014 * nz(t, .5, 8) * calm, 'YXZ');
     if (girl) { const a = hipG.rotation.x + chest.rotation.x; hipG.rotation.x = a * .70; chest.rotation.x = a * .30; } // skłon z miednicy, proste plecy
     // głowa: patrzy w głąb zakrętu, trzyma poziom, przy postoju się rozgląda
     const look = spr('ly', cl(beta * .62 + lead * .75 * grip * (1 - slow) + p.steer * .55 * dn, -.95, .95), 12, .8, dt), roll = spr('lr', p.lean * .62 + lead * .10 * grip, 11, .75, dt), up0 = hipG.rotation.x + pitch;
-    head.rotation.set(-up0 * .86 + .04 + .85 * cl(p.up || 0, -.2, .6) + gp + spr('np', brk * .10 - acc * .05 - sv * .05, 13, .35, dt) + .016 * nz(t, 7.3, 2) * wind - br * .010, look + gy, roll + .022 * nz(t, .8, 9) * calm + .012 * nz(t, 5.9, 4) * wind, 'YXZ');
+    head.rotation.set(-up0 * .86 + .04 + .85 * cl(p.up || 0, -.2, .6) + gp + spr('np', brk * .10 - acc * .05 - sv * .05 + hic * .10, 13, .35, dt) + .016 * nz(t, 7.3, 2) * wind - br * .010, look + gy, roll + .022 * nz(t, .8, 9) * calm + .012 * nz(t, 5.9, 4) * wind, 'YXZ');
     hipG.updateMatrix(); chest.updateMatrix(); stM.makeRotationFromQuaternion(Q);
     // na dłuższym postoju lewa dłoń schodzi z kierownicy i odpoczywa na udzie
     rest = spr('rest', idle > 2.6 && idle % 17 < 11.5 ? 1 : 0, 5.5, .95, dt);
