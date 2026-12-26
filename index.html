@@ -25,17 +25,17 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-he
 #hud{pointer-events:none;text-shadow:0 1px 6px #0009}
 .load #hud,.menu #hud,.load #pad,.menu #pad,.play #menu,.load #menu,.menu #load,.play #load{display:none}
 #load{background:var(--night);display:grid;place-content:center;gap:14px;text-align:center;padding:24px}#load p{margin:0;font-size:17px;max-width:32ch}#track{height:4px;width:min(260px,70vw);background:#ffffff22;margin:auto;border-radius:2px;overflow:hidden}#bar{height:100%;background:var(--acid);transform:scaleX(0);transform-origin:left;transition:transform .2s}
-#menu{display:grid;grid-template-columns:1fr minmax(280px,min(390px,46cqw));gap:8px 32px;align-items:end;padding:calc(var(--t) + 26px) calc(var(--r) + 28px) calc(var(--b) + 24px) calc(var(--l) + 28px);background:linear-gradient(90deg,#0d1114b0,#0d111400 30%,#0d111400 42%,#0d1114e0 64%)}
-#menu header{align-self:start}h1{margin:0;font-size:clamp(44px,8.5cqw,92px);line-height:.92;font-weight:700;letter-spacing:-.035em}#menu header p{margin:10px 0 0;font-size:17px;max-width:26ch}
-#panel{display:grid;gap:12px;width:100%}
-#go{background:var(--ink);color:#11150a;font-weight:700;font-size:22px;border-radius:14px;min-height:60px;width:100%}#road{display:none}.started #road{display:block}#go:active{transform:scale(.98)}
+#menu{display:grid;align-content:end;justify-items:center;gap:14px;padding:calc(var(--t) + 16px) calc(var(--r) + 28px) calc(var(--b) + 18px) calc(var(--l) + 28px);background:linear-gradient(#0d111400 58%,#0d1114b8);touch-action:none}
+#pick{display:grid;gap:8px;justify-items:center;width:min(440px,100%)}#car{display:flex;align-items:center;justify-content:space-between;width:100%}#car p{margin:0;display:flex;gap:10px;align-items:baseline;font-size:18px;text-shadow:0 1px 6px #000a}#car b{font-weight:700}#vmax{opacity:.8;font-variant-numeric:tabular-nums}
+#car button{width:48px;height:48px;border-radius:50%;background:#0d111480;display:grid;place-items:center}#car i{width:11px;height:11px;border:solid var(--ink);border-width:3px 0 0 3px;transform:translateX(2px) rotate(-45deg)}#next i{transform:translateX(-2px) rotate(135deg)}
+#go{background:var(--ink);color:#11150a;font-weight:700;font-size:20px;border-radius:14px;min-height:50px;width:min(260px,100%)}#go:active{transform:scale(.98)}
+#set{display:none;gap:10px;width:min(440px,100%)}.started #set{display:grid}.started #car{display:none}.started #menu{align-content:center;background:#0d111499}.started #go{width:100%}
 #times{display:grid;grid-template-columns:repeat(3,1fr);background:#0d1114b8;border-radius:12px;padding:4px}#times button{border-radius:9px;font-size:16px}#times button[aria-pressed=true]{background:var(--ink);color:#15191c;font-weight:700}
 .row{display:flex;flex-wrap:wrap;gap:8px}.row button{flex:1 1 40%;background:#0d1114b8;border-radius:12px;font-size:15px;padding:0 8px}.row button[hidden]{display:none}
-#help{margin:0;font-size:15px;line-height:1.45;color:#f4f1eadd}#help p{margin:0 0 6px}#help .k{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;font-weight:700;font-size:13px;line-height:1;background:#f4f1ea26;box-shadow:inset 0 0 0 1.5px #f4f1ea80;vertical-align:-5px}#best{margin:0;font-size:15px}#best:empty{display:none}.touch .pc,:root:not(.touch) .ph{display:none}
 #dash{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:min(300px,calc(100cqw - 2*max(var(--r),var(--l)) - 436px));min-width:200px;opacity:.72;transition:opacity .25s}#dash.lim{opacity:1}
 #dash svg{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 1px 3px #0008)}#dash path{fill:none}#arc0{stroke:#ffffff33;stroke-width:4}#arcR{stroke:#ffffff70;stroke-width:4}#tick{stroke:#f4f1ea80;stroke-width:1.5}#rpm{stroke:#fff;stroke-width:5;stroke-dasharray:0 1000}
 #read{position:absolute;left:0;right:0;bottom:calc(var(--b)*.7 + 7px);display:flex;align-items:baseline;justify-content:center;line-height:1}#kmh{text-shadow:0 0 3px #000c,0 1px 8px #000a;font-size:32px;font-weight:700;line-height:.86;letter-spacing:-.03em;font-variant-numeric:tabular-nums}#unit{font-size:12px;width:44px;padding-left:5px}#gear{width:44px;padding-right:9px;text-align:right;font-size:17px;font-weight:700}
-#ver{opacity:.6;font-size:12px!important;margin-top:4px}
+#ver{opacity:.6;font-size:12px;margin:0;text-align:center}
 #mapbox{position:absolute;left:calc(var(--l) + 22px);top:calc(var(--t) + 18px)}#map{width:104px;height:104px;border-radius:50%;display:block;box-shadow:0 6px 18px #0007}#street{position:absolute;left:124px;top:6px;font-size:14px;font-weight:700;width:130px;line-height:1.15}
 #pause{position:absolute;right:calc(var(--r) + 16px);top:calc(var(--t) + 14px);width:48px;height:48px;border-radius:50%;background:#0d111466;pointer-events:auto;display:grid;place-items:center}#pause i{display:block;width:16px;height:18px;border:solid var(--ink);border-width:0 5px}
 /* gałka i przyciski jak na padzie: neutralne, półprzezroczyste */
@@ -43,8 +43,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-he
 #knob{width:84px;height:84px;border-radius:50%;transition:transform .12s ease-out;background:radial-gradient(circle at 50% 56%,#f4f1ea30 0 40%,#f4f1ea66 58%,#f4f1ea8c 64%,#f4f1ea4a 72%,#f4f1ea26 100%);box-shadow:0 7px 14px #0007,inset 0 0 0 1.5px #f4f1ea80,inset 0 -5px 9px #0004}#stick.on #knob{transition:none;background:radial-gradient(circle at 50% 56%,#f4f1ea52 0 40%,#f4f1ea8f 58%,#f4f1eab8 64%,#f4f1ea70 72%,#f4f1ea40 100%)}
 .btn{position:absolute;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#f4f1eae6;background:radial-gradient(circle at 50% 32%,#f4f1ea47,#f4f1ea1c 70%);box-shadow:0 5px 12px #0006,inset 0 0 0 2px #f4f1ea73,inset 0 -5px 8px #0003;text-shadow:0 1px 3px #0008;transition:transform .07s}.btn.on{transform:translateY(2px) scale(.94);color:#fff;background:#f4f1ea80;box-shadow:0 1px 3px #0006,inset 0 0 0 2px #f4f1eacc}
 #b-gas{width:96px;height:96px;font-size:40px;right:calc(var(--r) + 22px);bottom:calc(var(--b) + 78px)}#b-brake{width:82px;height:82px;font-size:34px;right:calc(var(--r) + 124px);bottom:calc(var(--b) + 26px)}
-.low #menu{padding-top:calc(var(--t) + 14px);padding-bottom:calc(var(--b) + 12px)}.low h1{font-size:44px;white-space:nowrap}.low #panel{gap:8px}.low #go{min-height:50px}.low #help{font-size:14px}.low #menu header p{font-size:15px;margin-top:4px}
-.port #menu{grid-template-columns:1fr;align-content:space-between;background:linear-gradient(#0d1114cc,#0d111400 32%,#0d111400 48%,#0d1114e6 88%)}.port #dash{bottom:calc(var(--b) + 200px)}
+.port #dash{bottom:calc(var(--b) + 200px)}
 :root:not(.touch) #stick,:root:not(.touch) .btn{display:none}
 </style>
 </head>
@@ -60,12 +59,11 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-he
   <div class="btn" id="b-gas">A</div><div class="btn" id="b-brake">B</div>
 </div>
 <div id="menu">
-  <header><h1>Oslo Drift</h1><p>Svartpilen 401 i całe miasto dla ciebie.</p><p id="ver">Wersja 17</p></header>
-  <div id="panel">
-    <div id="help"><p><span class="ph">Gałka skręca. <span class="k">A</span> to gaz, <span class="k">B</span> to hamulec.</span><span class="pc">Strzałki albo WASD. Spacja hamuje. Pad też działa.</span></p><p>Drift: w zakręcie puść gaz i dodaj go znowu, potem kontruj gałką. Pełny skręt kręci kółka.</p><p>Skok: <span class="ph">pociągnij gałkę do siebie</span><span class="pc">trzymaj Shift</span>, żeby podnieść koło, i wjedź tak w auto.</p></div>
+  <div id="pick"><div id="car"><button id="prev" aria-label="Poprzednia postać"><i></i></button><p aria-live="polite"><b id="who"></b><span id="vmax"></span></p><button id="next" aria-label="Następna postać"><i></i></button></div><button id="go">Jedź</button></div>
+  <div id="set">
     <div id="times" role="group" aria-label="Pora dnia"></div>
-    <button id="go">Jedź</button>
-    <div class="row"><button id="quality"></button><button id="snd"></button><button id="hap"></button><button id="fs"></button><button id="road">Wróć na drogę</button></div>
+    <div class="row"><button id="quality"></button><button id="snd"></button><button id="hap"></button><button id="fs"></button><button id="road">Wróć na drogę</button><button id="swap">Zmień motocykl</button></div>
+    <p id="ver">Wersja 18</p>
   </div>
 </div>
 <div id="load"><p id="loadtxt">Wczytuję</p><div id="track"><div id="bar"></div></div></div>
