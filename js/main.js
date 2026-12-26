@@ -10,6 +10,7 @@ import { buildTraffic } from './traffic.js';
 import { Pipeline, TIERS } from './render.js';
 import { Vis } from './vis.js';
 import { Virt, Trees } from './virt.js';
+import { lodReady, thin } from './lod.js';
 import { Facades } from './kit.js';
 import { Crowd } from './crowd.js';
 import { decals, decalTexture } from './decals.js';
@@ -64,8 +65,10 @@ async function boot() {
   buildTrees(); buildWater(); buildHills();
   { const s = add(new THREE.SphereGeometry(1, 32, 20), Mt.skyMaterial(), { noShadow: 1 }); s.frustumCulled = false; s.renderOrder = -1; }
 
-  await step(.68, 'Skręcam Svartpilena 401'); const paint = Mt.paintMaterial(), bikeM = Mt.paintMaterial(); bikeM.side = THREE.DoubleSide; bikeM.uniforms.uKick.value = .35; paint.uniforms.uKick.value = .18; const skinM = Mt.paintMaterial({ RIDER: 1 }); skinM.side = THREE.DoubleSide; const make = (kind, fit) => { const ph = fit === 5 ? { NB: 16 } : {}, f = Mt.paintMaterial({ RIDER: 1, SKIN: 1, ...ph, ...(fit === 5 ? { PHOTO: 1 } : {}) }); f.uniforms.uFit.value = fit; const o = buildBike(bikeM, skinM, { mat: f, uB: f.uniforms.uB, depth: Mt.depthMaterial({ SKIN: 1, ...ph, ...(fit === 5 ? { PHOTO: 1 } : {}) }, f.uniforms.uB, f.uniforms.uWind) }, kind, fit || 1); o.root.visible = false; scene.add(o.root); return o; };
+  await step(.68, 'Skręcam Svartpilena 401'); const paint = Mt.paintMaterial(), bikeM = Mt.paintMaterial(); bikeM.side = THREE.DoubleSide; bikeM.uniforms.uKick.value = .15; paint.uniforms.uKick.value = .18; const skinM = Mt.paintMaterial({ RIDER: 1 }); skinM.side = THREE.DoubleSide; const make = (kind, fit) => { const ph = fit === 5 ? { NB: 16 } : {}, f = Mt.paintMaterial({ RIDER: 1, SKIN: 1, ...ph, ...(fit === 5 ? { PHOTO: 1 } : {}) }); f.uniforms.uFit.value = fit; const o = buildBike(bikeM, skinM, { mat: f, uB: f.uniforms.uB, depth: Mt.depthMaterial({ SKIN: 1, ...ph, ...(fit === 5 ? { PHOTO: 1 } : {}) }, f.uniforms.uB, f.uniforms.uWind) }, kind, fit || 1); o.root.visible = false; scene.add(o.root); return o; };
   const RIDES = [{ name: 'Husqvarna Svartpilen 401', top: 182, spec: SPEC, v4: 0, bike: make('svart', 0) }]; await step(.78, 'Skręcam Panigale V4'); RIDES.push({ name: 'Ducati Panigale V4', top: 280, spec: PANIGALE, v4: 1, bike: make('pani', 5) }); let ride = 0, bike = RIDES[0].bike;
+  // motocykle i postacie: pełna siatka tylko na ekranie wyboru, w jeździe lżejsza, w cieniu i odbiciu całkiem prosta
+  if (await lodReady) for (const R of RIDES) R.bike.root.traverse(o => { const g = o.isMesh && o.geometry, n = g && g.attributes.position && !o.isInstancedMesh ? (g.index ? g.index.count : g.attributes.position.count) / 3 : 0; if (n < 1500) return; try { const hero = n > 60000; o.userData.rlod = [g, thin(g, hero ? 34000 : n * .45 | 0, hero ? .0035 : .0022), o.userData.rlod?.[2] || thin(g, Math.max(500, n * .12 | 0), .06, 1)]; } catch { } });
   const traffic = buildTraffic(C, paint, scene, 16), phys = new BikePhysics(W), chase = new ChaseCamera(), snd = new Sound(), fx = effects(), crowd = pipe.crowd = new Crowd(scene, C, mobile ? 130 : 180, { mat: Mt.crowdMaterial(), depth: Mt.crowdDepth() }); sigM.uniforms.uClock = C.clock; snd.on = store.get('sound', true);
 
   // ekran wyboru: obie postaci stoją przy swoich maszynach na deptaku Karla Johana
@@ -141,7 +144,7 @@ async function boot() {
   // ---------- jakość ----------
   let auto = store.get('tier', 'auto'), tier = auto === 'auto' ? (mobile ? 1 : 2) : clamp(auto | 0, 0, 3), fAcc = 0, fN = 0, hold = 0;
   // poziomy automatu: [jakość, skala pikseli]; cel to pełne 60 kl./s
-  const LV = [[0, .45], [0, .7], [0, 1], [1, .8], [1, 1], [2, 1], [3, 1]], L0 = mobile ? 3 : 5; let lv = clamp(store.get('lv', L0) | 0, 0, mobile ? 5 : 6), cap = mobile ? 5 : 6, good = 0, eco = false; const bad = LV.map(() => 0), level = k => { lv = clamp(k, 0, 6); tier = LV[lv][0]; pipe.setTier(...LV[lv]); store.set('lv', lv); };
+  const LV = [[0, .45], [0, .7], [0, 1], [1, .8], [1, 1], [2, 1], [3, 1]], L0 = mobile ? 2 : 5; let lv = clamp(store.get('lv35', L0) | 0, 0, mobile ? 5 : 6), cap = mobile ? 5 : 6, good = 0, eco = false; const bad = LV.map(() => 0), level = k => { lv = clamp(k, 0, 6); tier = LV[lv][0]; pipe.setTier(...LV[lv]); store.set('lv35', lv); };
   const qb = $('quality'), qNames = ['Auto', ...TIERS.map(t => t.name[0].toUpperCase() + t.name.slice(1))]; const showQ = () => qb.textContent = 'Jakość: ' + qNames[auto === 'auto' ? 0 : auto + 1].toLowerCase(); showQ();
   qb.onclick = () => { auto = auto === 'auto' ? 0 : auto >= 3 ? 'auto' : auto + 1; if (auto !== 'auto') { tier = auto; pipe.setTier(tier); } else level(L0); store.set('tier', auto); showQ(); };
   const resize = () => { const d = layout(); if (!d) return; const [w, h] = d; pipe.size(w, h); cam.aspect = w / h; chase.aspect = w / h; chase.fovBase = w > h ? 50 : 64; cam.updateProjectionMatrix(); }; if (auto === 'auto') { tier = LV[lv][0]; pipe.k = LV[lv][1]; } pipe.tier = tier; resize(); addEventListener('resize', resize); const turned = () => { resize(); setTimeout(resize, 120); setTimeout(resize, 450); }; addEventListener('orientationchange', turned); screen.orientation?.addEventListener?.('change', turned); document.addEventListener('fullscreenchange', () => setTimeout(resize, 60));
@@ -180,6 +183,17 @@ async function boot() {
   const hap = new Haptics(store.get('hap', true), coarse), hb = $('hap'); hb.hidden = !hap.ok; const showH = () => hb.textContent = 'Wibracje: ' + (hap.on ? 'tak' : 'nie'); showH(); hb.onclick = () => { hap.on = !hap.on; store.set('hap', hap.on); showH(); hap.hit(40, .7); };
   function play() { goFs(); if (!started) { fade = 1; chase.reset(); } started = playing = true; cast(); document.body.className = 'play'; snd.start(); last = 0; $('go').textContent = 'Jedź dalej'; }
   let fpsA = 0; function pause() { if (fpsA) $('fps').textContent = ` · ${Math.round(1 / fpsA)} kl./s, obraz ${tier + 1}/4, ${pipe.W}×${pipe.H}`; playing = false; document.body.className = 'menu started'; release(); }
+  // ---------- test płynności na tym telefonie: ile naprawdę kosztuje każda część klatki ----------
+  $('bench').onclick = async () => {
+    const B = $('benchbox'), was = window.__manual, wait = ms => new Promise(r => setTimeout(r, ms)), rt = new THREE.WebGLRenderTarget(1, 1), px = new Uint8Array(4), gl = renderer.getContext(), old = [pipe.tier, pipe.k], L = []; window.__manual = true; B.style.display = 'grid'; B.textContent = 'Mierzę, około 10 sekund…'; await wait(150);
+    const sync = () => renderer.readRenderTargetPixels(rt, 0, 0, 1, 1, px), run = async (name, on, off) => { on?.(); for (let i = 0; i < 3; i++) draw(1 / 60); sync(); await wait(60); const n = 8, a = performance.now(); let c = 0; for (let i = 0; i < n; i++) { const b = performance.now(); draw(1 / 60); c += performance.now() - b; sync(); } const ms = (performance.now() - a) / n; off?.(); L.push([name, ms, c / n]); B.textContent = 'Mierzę: ' + name; await wait(60); return ms; };
+    try {
+      const full = await run('cała klatka', () => renderer.setRenderTarget(null)); await run('bez cieni', () => pipe.off.shadow = 1, () => pipe.off.shadow = 0); await run('bez odbić', () => pipe.off.refl = 1, () => pipe.off.refl = 0); await run('bez miasta', () => pipe.off.virt = 1, () => pipe.off.virt = 0);
+      const hide = (o, f) => { const v = o.filter(q => q.visible); v.forEach(q => q.visible = false); return () => v.forEach(q => q.visible = true); }; let back; await run('bez motocykla i postaci', () => back = hide([bike.root]), () => back()); await run('bez efektów ekranu', () => pipe.off.post = 1, () => pipe.off.post = 0);
+      await run('ćwierć pikseli', () => pipe.setTier(old[0], (old[1] || 1) * .25), () => pipe.setTier(...old)); const s0 = performance.now(); for (let i = 0; i < 40; i++) sim(1 / 60); const sm = (performance.now() - s0) / 40, d = gl.getExtension('WEBGL_debug_renderer_info');
+      B.textContent = `${$('ver').firstChild.textContent} · ${pipe.W}×${pipe.H} · obraz ${old[0] + 1}/4\n${d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)} · ekran ×${devicePixelRatio}\n\n` + L.map(([n, m, c]) => `${n.padEnd(25)}${m.toFixed(1).padStart(6)} ms${n === 'cała klatka' ? `  (procesor ${c.toFixed(1)})` : `  ${(m - full).toFixed(1)}`}`).join('\n') + `\n${'ruch i fizyka'.padEnd(25)}${sm.toFixed(1).padStart(6)} ms\n\nZrób zrzut ekranu. Dotknij, żeby zamknąć.`;
+    } catch (e) { B.textContent = 'Test się nie udał: ' + e.message; pipe.off = {}; } rt.dispose(); B.onclick = () => { B.style.display = 'none'; last = 0; window.__manual = was; };
+  };
   $('road').onclick = () => { respawn(); play(); }; $('swap').onclick = () => { started = playing = false; document.body.className = 'menu'; $('go').textContent = 'Jedź'; spawn(); safe = null; cast(); }; $('go').onclick = play; $('pause').onclick = pause; document.addEventListener('visibilitychange', () => { if (document.hidden && playing) pause(); });
 
   choose(store.get('ride', 0) | 0);
@@ -254,9 +268,9 @@ async function boot() {
     else if (crash.on) { const p = crash.pos; dofV[0] = Math.max(1.2, Math.hypot(cam.position.x - p.x, cam.position.y - p.y, cam.position.z - p.z)); dofV[1] = .014; dofV[2] = .011; dofV[3] = .8; }
     else { dofV[0] = 6; dofV[3] = 16; dofV[1] = .0042 * (1 - .8 * clamp(phys.speed / 30, 0, 1)); dofV[2] = .006; if (phys.speed > 27.7) return null; } return dofV;
   }
-  function hud(dt) {
-    const rr = clamp(phys.rpm / (phys.S.top * 1.068), 0, 1); $('rpm').style.strokeDasharray = `${(rr * 100).toFixed(1)} 1000`; $('dash').classList.toggle('lim', phys.rpm > phys.S.up);
-    hudT += dt; if (hudT < .06) return; hudT = 0; $('kmh').textContent = Math.round(phys.kmh); $('gear').textContent = phys.speed < .5 && !inp.gas ? 'N' : phys.gear + 1; drawMap(); const s = C.street(phys.x, phys.z); if (s && s !== street) { street = s; $('street').textContent = s; }
+  let rpmN = -1; function hud(dt) {
+    const rr = clamp(phys.rpm / (phys.S.top * 1.068), 0, 1); hudT += dt; if (hudT < .066) return; hudT = 0; const ra = Math.round(rr * 50) * 2; if (ra !== rpmN) { rpmN = ra; $('rpm').style.strokeDasharray = `${ra} 1000`; } $('dash').classList.toggle('lim', phys.rpm > phys.S.up); // Safari rysuje licznik na procesorze, więc tylko kilkanaście razy na sekundę i tylko przy zmianie
+    $('kmh').textContent = Math.round(phys.kmh); $('gear').textContent = phys.speed < .5 && !inp.gas ? 'N' : phys.gear + 1; drawMap(); const s = C.street(phys.x, phys.z); if (s && s !== street) { street = s; $('street').textContent = s; }
   }
   function frame(now) {
     requestAnimationFrame(frame); if (window.__manual) return; const raw = last ? (now - last) / 1000 : 1 / 60; last = now; const dt = Math.min(raw, .05); t += dt; if (started && !playing) { snd.update(phys, false, 0); if (document.hidden) return; }

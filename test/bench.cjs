@@ -1,0 +1,8 @@
+// przycisk "Test płynności": czy kończy się wynikiem i oddaje grę. node test/bench.cjs
+const {chromium}=require('playwright'),http=require('http'),fs=require('fs'),path=require('path');(async()=>{const root=path.join(__dirname,'../dist/pwa'),srv=http.createServer((q,r)=>{const f=path.join(root,q.url==='/'?'index.html':q.url.split('?')[0]);fs.readFile(f,(e,d)=>{r.writeHead(e?404:200,{'content-type':{'.html':'text/html','.js':'text/javascript'}[path.extname(f)]||'text/plain'});r.end(d)})}).listen(0);
+const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}),p=await(await b.newContext({viewport:{width:844,height:390},deviceScaleFactor:1,hasTouch:true,isMobile:true,serviceWorkers:'block'})).newPage();let err=0;p.on('pageerror',e=>{err++;console.log('ERR',e.message)});p.on('console',m=>{if(m.type()==='error'&&!/404/.test(m.text())){err++;console.log('KONSOLA',m.text().slice(0,200))}});
+await p.goto('http://localhost:'+srv.address().port+'/');await p.waitForFunction(()=>window.__game,null,{timeout:90000});
+await p.evaluate(()=>{window.__manual=true;__game.setTier(0);__game.pipe.setTier(0,.15);document.getElementById('bench').click()});
+await p.waitForFunction(()=>/Dotknij|nie udał/.test(document.getElementById('benchbox').textContent),null,{timeout:400000,polling:1000});
+console.log(await p.evaluate(()=>document.getElementById('benchbox').textContent));await p.screenshot({path:path.join(__dirname,'../shots/bench.png')});
+await p.evaluate(()=>document.getElementById('benchbox').click());console.log('zamknięte:',await p.evaluate(()=>getComputedStyle(document.getElementById('benchbox')).display),'błędy:',err);await b.close();srv.close()})();

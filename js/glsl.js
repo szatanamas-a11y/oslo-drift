@@ -88,6 +88,12 @@ float caustic(vec2 p){
 float visS(float nl,float nv,float a){ float a2=a*a; return .5/(nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2)+1e-4); }
 vec2 envAB(float nv,float r){ vec4 q=r*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04); float k=min(q.x*q.x,exp2(-9.28*nv))*q.x+q.y; return vec2(-1.04,1.04)*k+q.zw; }
 float charlie(float nh,float r){ float i=1./max(r,.07),s=max(1.-nh*nh,.008); return (2.+i)*pow(s,i*.5)*.159; }
+// światła ulicy w lakierze: promień odbity trafia w płaszczyznę latarni (mapa miasta wie, gdzie która świeci) albo w fasadę z oświetlonymi oknami
+vec3 street(vec3 p,vec3 r){
+  vec3 c=vec3(0.); float up=smoothstep(.03,.22,r.y);
+  if(up>0.){ float t=min((7.4-p.y)/max(r.y,.03),70.); vec3 m=texture(uCity,(p.xz+r.xz*t-uCityR.xy)*uCityR.zw).rgb; float l=max(m.r,max(m.g,m.b)); c=m*l*l*up*exp(-t*.025)*11.; }
+  float h=max(length(r.xz),.15); vec3 q=p+r*(9.5/h); if(q.y>.6&&q.y<17.){ vec2 u=vec2(dot(q.xz,vec2(.37,.31)),(q.y-.6)*.3),f=abs(fract(u)-.5); vec2 id=floor(u); c+=vec3(1.,.70,.40)*step(.52,h21(id))*(.5+h21(id+7.))*smoothstep(.40,.28,f.x)*smoothstep(.42,.30,f.y)*4.5*(1.-.8*step(1.,id.y)*step(h21(id+3.),.4)); }
+  return c*uLamp; }
 float gCoat=0.,gSheen=0.; // dodatkowe warstwy materiału: bezbarwny lakier i meszek tkaniny
 struct Surf{ vec3 alb,n,emi; float rough,metal,ao,spec; };
 // Jedno wspólne oświetlenie: słońce + cień, niebo, latarnie z mapy, reflektor
@@ -127,7 +133,11 @@ vec3 shade(Surf s,vec3 wp,vec3 gn,vec3 v,vec3 reflCol,float reflK,float kick){
   vec2 AB=envAB(nv,s.rough); float gk=gz/max(1.-s.rough,.02); vec3 F=f0*AB.x+AB.y*min(s.spec,1.)*min(gk,1.); F*=1.+f0*(1./max(AB.x+AB.y,.2)-1.); // wielokrotne odbicia: szorstki metal nie ciemnieje
   vec3 env=envSpec(r,s.rough,vis)*mix(.35,1.,s.ao)*mix(vis,1.,.35)+lamp*.25;
   col+=F*mix(env,reflCol,reflK);
-  if(gCoat>0.){ float nc=max(dot(gn,v),.001),fc=(.04+.96*pow(1.-nc,5.))*gCoat; col=mix(col,(envSpec(reflect(-v,gn),.05,vis)*mix(vis,1.,.35)+lamp*.25)*mix(.35,1.,s.ao),fc); }
+  if(gCoat>0.){ float nc=max(dot(gn,v),.001),fc=(.04+.96*pow(1.-nc,5.))*gCoat; col=mix(col,(envSpec(reflect(-v,gn),.05,vis)*mix(vis,1.,.35)+lamp*.25
+    #ifndef RIDER
+    +street(wp,reflect(-v,gn))
+    #endif
+    )*mix(.35,1.,s.ao),fc); }
   if(gSheen>0.) col+=gSheen*(dif*.8+.01)*pow(1.-nv,3.)*(envDiff(s.n)*ao+lamp*.5);
   // reflektor motocykla
   vec3 L=uHeadP-wp; float d2=dot(L,L); L*=inversesqrt(d2);
@@ -182,9 +192,15 @@ vec2 rot(vec2 v,float a){ float c=cos(a),s=sin(a); return vec2(v.x*c+v.y*s,v.y*c
 vec3 jkD(vec3 p,vec3 q){ if(aJ.z<.03) return p; float a=jkA(q); vec2 h=vec2(q.x<0.?-.142:.142,.085); float k=smoothstep(0.,1.2,abs(a)); p.xz=h+rot(p.xz-h,a)*(1.+.95*k); p.x+=sign(q.x)*.030*k; return p; }
 vec3 jkN(vec3 q,vec3 n){ if(aJ.x+aJ.z<.004) return n; vec3 t=normalize(cross(abs(n.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.),n)),b=cross(n,t),o=jk(q); float e=.012; return normalize(n-t*dot(n,jk(q+t*e)-o)/e-b*dot(n,jk(q+b*e)-o)/e); }
 #endif
+#ifdef PHOTO
+// linia pasa spodenek: z przodu niżej, z tyłu wyżej
+float waistY(vec3 q){ float c=q.z/max(length(q.xz),.02); return .976-.027*c+.012*(1.-c*c); }
+#endif
 vec4 wpos(){
   vec4 p=vec4(position,1.);
   #ifdef PHOTO
+    // spodenki mają grubość: materiał odstaje od ciała, więc na pasie i nogawkach widać prawdziwą krawędź
+    if(position.y>.72&&position.y<1.02&&abs(position.x)<.24) p.xyz+=normal*.0045*smoothstep(.733,.740,position.y)*smoothstep(.004,-.003,position.y-waistY(position));
     p.xyz=jkD(p.xyz+jk(position),position);
   #endif
   #ifdef SKIN

@@ -94,7 +94,7 @@ export class Pipeline {
         if(uLite>.01&&dm<.01){ vec3 st=vec3(0.); float j=ign(gl_FragCoord.yx+fract(uTime)*70.),L0=.08+1.92*uLite,L=min(L0,room(r)); for(int i=0;i<10;i++){ float g=(float(i)+j)/10.; vec3 b=min(texture(tL,vUv+r*L*g).rgb,vec3(5.)); st+=b*smoothstep(.16,.60,max(b.r,max(b.g,b.b)))*(1.-.80*g*L/L0); } c+=st*(L/L0)*(.15+.52*uLite)*smoothstep(0.,.18,uLite)*smoothstep(.0008,.03,e)*smoothstep(uNear-.1,uNear+.4,linZ(textureLod(tDepth,uv,0.).r)); }
         c+=texture(tB,uv).rgb*.85; if(dm>0.){ vec2 dn=dw.rg-.5; c*=mix(1.,.78+.40*dw.b,dm); c+=dm*(smoothstep(.09,.0,length(dn-vec2(-.13,.15)))*(.12+c*1.6)+smoothstep(.12,.36,-dn.y)*(.03+.35*c)); } else if(mi.z>0.){ c*=mix(1.,.84,mi.z); c+=mi.z*(smoothstep(.55,.0,length(mi.xy-vec2(-.35,.42)))*(.12+c*1.45)+smoothstep(.2,.9,-mi.y)*(.05+.40*c)); } if(uMist.x>.01){ float ve=uMist.x*(.35+.65*smoothstep(1.,.0,vUv.y+abs(vUv.x-.5)*.5))*(.75+.5*vnoise(vUv*vec2(uMist.z,1.)*5.+uMist.y)); c=c*(1.-.10*ve)+ve*(texture(tB,vUv).rgb*.32+vec3(.009,.010,.012)); } c*=uExp*uTint*(1.-e*.55);
         c=aces(c); c=mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,1.08); c=mix(c*12.92,1.055*pow(max(c,vec3(0.)),vec3(1./2.4))-.055,step(.0031308,c)); { float fr=floor(uTime*24.); vec2 gp=gl_FragCoord.xy*uGr; float g1=h21(floor(gp)+fr*17.3)-.5,g2=vnoise(gp*.45+fr*9.1)-.5,lm=dot(c,vec3(.3,.6,.1)); c+=(g1*.052+g2*.050)*(.32+.78*uRush)*(.35+.65*smoothstep(1.,.15,lm))*smoothstep(-.02,.10,lm); } c+=(h21(gl_FragCoord.xy+fract(uTime)*61.)-.5)*.008; o=vec4(c*(1.-uFade),1.); }`);
-    this.tier = -1; this.lens = new Lens();
+    this.tier = -1; this.off = {}; this.lens = new Lens();
   }
   shadowRT(s) { const t = new THREE.WebGLRenderTarget(s, s, { generateMipmaps: false }); t.depthTexture = new THREE.DepthTexture(s, s, THREE.UnsignedIntType); t.depthTexture.compareFunction = THREE.LessEqualCompare; t.depthTexture.minFilter = t.depthTexture.magFilter = THREE.LinearFilter; return t; }
   // filtrowanie ukośne jest najdroższą częścią jezdni: na telefonie wystarczy słabsze, mapy nierówności prawie go nie potrzebują
@@ -137,12 +137,13 @@ export class Pipeline {
     const r = this.r, q = TIERS[this.tier]; r.autoClear = false;
     this.lod(null, 0); cam.updateMatrixWorld(); this.trees?.update(cam, o.vis); this.kit?.update(cam); this.crowd?.draw(cam, o.vis);
     if (this.dirtyFar) { this.shadow(this.farRT, 432, 10, 250, 610, G.uShFarM.value, m => m.userData.static); this.dirtyFar = false; }
-    this.shadow(this.nearRT, focus.x, focus.y, focus.z, o.sh || 44, G.uShNearM.value, () => true);
+    if (!this.off.shadow) this.shadow(this.nearRT, focus.x, focus.y, focus.z, o.sh || 44, G.uShNearM.value, () => true);
     o.vis?.update(cam); const off = o.vis ? o.vis.groups.filter(g => g.mesh.visible && !g.mesh.userData.vis) : []; for (const g of off) g.mesh.visible = false; // zasłonięte: poza odbiciem i obrazem, ale cień dalej rzucają
-    if (this.fr++ % q.ev === 0) this.reflect(cam);
+    if (this.fr++ % q.ev === 0 && !this.off.refl) this.reflect(cam);
     this.lod(cam.position, 34, o.sh ? 0 : 1); // na ekranie wyboru postać w pełnej siatce
-    cam.updateMatrixWorld(); this.virt.show('M'); this.virt.pick('M', cam, this.H);
+    cam.updateMatrixWorld(); this.virt.show(this.off.virt ? '-' : 'M'); this.virt.pick('M', cam, this.H);
     r.setRenderTarget(this.main); r.clear(); r.render(this.scene, cam); for (const g of off) g.mesh.visible = true;
+    if (this.off.post) { this.mDown.uniforms.t.value = this.main.texture; this.pass(this.mDown, null); return; }
     const u = this.u; u.uCam.value.setFromMatrixPosition(cam.matrixWorld); u.uIP.value.copy(cam.projectionMatrixInverse); u.uCW.value.copy(cam.matrixWorld); u.uNF.value.set(cam.near, cam.far); u.tDepth.value = this.main.depthTexture;
     this.mAtmo.uniforms.uRes.value.set(this.aw, this.ah); this.mAtmo.uniforms.tS.value = this.main.texture; const gk = o.gi ?? 1; this.mAtmo.uniforms.uGI.value = gk > .01 ? this.gi : 0; this.mAtmo.uniforms.uGK.value = gk; this.mAtmo.uniforms.uPj.value.set(cam.projectionMatrix.elements[0], cam.projectionMatrix.elements[5]); this.pass(this.mAtmo, this.atA);
     this.mBlur.uniforms.t.value = this.atA.texture; this.mBlur.uniforms.uPx.value.set(1 / this.aw, 1 / this.ah); this.pass(this.mBlur, this.atB);

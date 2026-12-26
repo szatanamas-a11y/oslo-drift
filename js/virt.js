@@ -40,7 +40,8 @@ export class Virt {
     for (const s of this.sets) { const v = s.views[name]; if (!v) continue; const C = s.C, S = v.a, K2 = v.c, Z = s.Z ||= new Float64Array(s.m); let w = 0, m = 0, end = -1, z0 = 0; all += s.n;
       for (let g = 0, u = 0; g < s.m; g++, u += 7) { const B = s.B, bx = B[u], by = B[u + 1], bz = B[u + 2], br = B[u + 3]; let st = 2; // 0 poza kadrem, 1 na krawędzi, 2 cały kwartał w kadrze
         for (let p = 0; p < 6; p++) { const n = pl[p].normal, k = n.x * bx + n.y * by + n.z * bz + pl[p].constant; if (k < -br) { st = 0; break; } if (k < br) st = 1; } if (!st) continue;
-        const bd = persp ? Math.hypot(bx - x, by - y, bz - z) : 0; if (vis && bd > br + 25 && vis.hid(bx, bz, br, B[u + 4])) continue;
+        const bd = persp ? Math.hypot(bx - x, by - y, bz - z) : 0; if (persp && this.on && bd - br > (name === 'R' ? 420 : s.px ? 260 : 1e9)) continue; // limit odległości: odbicia do 420 m, detale fasad do 260 m, bryły domów zawsze
+        if (vis && bd > br + 25 && vis.hid(bx, bz, br, B[u + 4])) continue;
         Z[z0++] = Math.min(8191, Math.max(0, bd - br) * 4 | 0) * 1048576 + g * 4 + st; } // klucz: odległość, numer kwartału, stan
       const near = Z.subarray(0, z0); if (persp) near.sort(); // najbliższe najpierw: dalsze piksele odpadają, zanim policzy się ich światło
       for (let y0 = 0; y0 < z0; y0++) { const code = near[y0] % 1048576, st = code & 3, u = (code >> 2) * 7, B = s.B;

@@ -356,20 +356,20 @@ export function paintMaterial(defines = {}) {
         #ifdef RIDER
         else if(k==8&&uFit>.5&&uFit<1.5){ // czarny skórzany komplet: kurtka z zamkami, dopasowane spodnie, wysokie sznurowane buty
           int pt=int(vM.x+.5); float o=vM.z>0.?1.:-1.; vec3 p=vL; s.metal=0.; s.emi=vec3(0.); s.spec=1.1; float X=abs(p.x),y=p.y,aa=max(fwidth(y),max(fwidth(p.x),fwidth(p.z)))*.75+1e-5,seam=0.,zip=0.,cr=0.,met=0.,h=0.; vec2 d=normalize(vec2(p.x*o,p.z)+1e-5); float an=atan(d.y,d.x),m=tnoise(vL.xy*9.+vL.z*7.);
-          #define LN(v,w) (1.-smoothstep((w),(w)+aa,abs(v)))
+          #define SEAM(v,w) (1.-smoothstep((w),(w)+aa,abs(v)))
           #define SG(q,a,b) length((q)-(a)-((b)-(a))*clamp(dot((q)-(a),(b)-(a))/dot((b)-(a),(b)-(a)),0.,1.))
           s.alb=vec3(.0135,.0150,.0170); s.rough=.33+.10*m;
           if(pt==0){ vec2 q=vec2(X,y); cr=.35+.65*smoothstep(.10,.02,y)+.5*smoothstep(.12,.16,X)*smoothstep(.2,.3,y);
-            if(p.z>0.){ zip=max(LN(p.x,.0032),max(LN(SG(q,vec2(.036,.262),vec2(.094,.286)),.0028),LN(SG(q,vec2(.066,.035),vec2(.086,.105)),.0028))); seam=max(LN(X-mix(.060,.085,smoothstep(.02,.28,y)),.0011),LN(y-.345+X*.25,.0011)); }
-            else seam=max(max(LN(X-mix(.040,.082,smoothstep(.02,.33,y)),.0011)*(1.-smoothstep(.325,.335,y)),LN(y-.330-X*.10,.0012)),0.);
-            seam=max(seam,LN(y-.405+X*.12,.0012)); }
-          else if(pt==1){ float jk=smoothstep(-aa,aa,y-.072); cr=.35+.5*smoothstep(-.02,-.07,y)*step(0.,p.z)+.3*jk; seam=max(LN(y-.078,.0010),LN(p.x,.0010)*(1.-jk)); s.ao*=1.-.55*smoothstep(.010,.0,.072-y)*(1.-jk); h+=.0022*jk; if(p.z>0.) zip=LN(p.x,.0032)*jk; }
-          else if(pt==2){ cr=.55+.45*smoothstep(.14,.22,y); seam=max(LN((an+1.9)*.045,.0011),LN(y+.004+.02*d.x,.0012)); }
-          else if(pt==3){ cr=max(1.-smoothstep(.06,.12,y)*.6,smoothstep(.15,.20,y)); seam=LN((an+1.9)*.034,.0011); zip=LN((an+.5)*.029,.0026)*smoothstep(-aa,aa,y-.165); }
-          else if(pt==4){ cr=.9*smoothstep(.09,.02,y)+.7*smoothstep(.33,.40,y); seam=max(LN((an-.05)*.07,.0011),LN((an+2.6)*.07,.0010)); }
-          else { float bt=smoothstep(-aa,aa,y-.028); cr=.35+.55*smoothstep(.16,.26,y)+.5*(1.-bt); h+=.0026*bt; s.ao*=1.-.5*smoothstep(.008,.0,.028-y)*(1.-bt); seam=LN(y-.034,.0011); s.rough=mix(s.rough,.27+.10*m,bt);
+            if(p.z>0.){ zip=max(SEAM(p.x,.0032),max(SEAM(SG(q,vec2(.036,.262),vec2(.094,.286)),.0028),SEAM(SG(q,vec2(.066,.035),vec2(.086,.105)),.0028))); seam=max(SEAM(X-mix(.060,.085,smoothstep(.02,.28,y)),.0011),SEAM(y-.345+X*.25,.0011)); }
+            else seam=max(max(SEAM(X-mix(.040,.082,smoothstep(.02,.33,y)),.0011)*(1.-smoothstep(.325,.335,y)),SEAM(y-.330-X*.10,.0012)),0.);
+            seam=max(seam,SEAM(y-.405+X*.12,.0012)); }
+          else if(pt==1){ float jk=smoothstep(-aa,aa,y-.072); cr=.35+.5*smoothstep(-.02,-.07,y)*step(0.,p.z)+.3*jk; seam=max(SEAM(y-.078,.0010),SEAM(p.x,.0010)*(1.-jk)); s.ao*=1.-.55*smoothstep(.010,.0,.072-y)*(1.-jk); h+=.0022*jk; if(p.z>0.) zip=SEAM(p.x,.0032)*jk; }
+          else if(pt==2){ cr=.55+.45*smoothstep(.14,.22,y); seam=max(SEAM((an+1.9)*.045,.0011),SEAM(y+.004+.02*d.x,.0012)); }
+          else if(pt==3){ cr=max(1.-smoothstep(.06,.12,y)*.6,smoothstep(.15,.20,y)); seam=SEAM((an+1.9)*.034,.0011); zip=SEAM((an+.5)*.029,.0026)*smoothstep(-aa,aa,y-.165); }
+          else if(pt==4){ cr=.9*smoothstep(.09,.02,y)+.7*smoothstep(.33,.40,y); seam=max(SEAM((an-.05)*.07,.0011),SEAM((an+2.6)*.07,.0010)); }
+          else { float bt=smoothstep(-aa,aa,y-.028); cr=.35+.55*smoothstep(.16,.26,y)+.5*(1.-bt); h+=.0026*bt; s.ao*=1.-.5*smoothstep(.008,.0,.028-y)*(1.-bt); seam=SEAM(y-.034,.0011); s.rough=mix(s.rough,.27+.10*m,bt);
             // sznurowanie z tyłu cholewki
-            float u=(atan(d.x,-d.y))*.046,v=(y-.045)/.017,f=fract(v),band=step(.045,y)*smoothstep(.022,.020,abs(u)); float x1=(f-.5)*.034,lc=max(LN(u-x1,.0014),LN(u+x1,.0014))*step(abs(u),.0165); float ey=1.-smoothstep(.0022,.0022+aa,length(vec2(abs(u)-.0165,(f-.5)*.017))); met=max(met,ey*band); h+=.0014*lc*band; s.ao*=1.-.45*band*(1.-lc)*step(abs(u),.0145); }
+            float u=(atan(d.x,-d.y))*.046,v=(y-.045)/.017,f=fract(v),band=step(.045,y)*smoothstep(.022,.020,abs(u)); float x1=(f-.5)*.034,lc=max(SEAM(u-x1,.0014),SEAM(u+x1,.0014))*step(abs(u),.0165); float ey=1.-smoothstep(.0022,.0022+aa,length(vec2(abs(u)-.0165,(f-.5)*.017))); met=max(met,ey*band); h+=.0014*lc*band; s.ao*=1.-.45*band*(1.-lc)*step(abs(u),.0145); }
           // zamek: srebrne ząbki na czarnej taśmie
           float tw=smoothstep(.0008,.0003,fwidth(y)); met=max(met,zip*mix(.55,.35+.65*step(.45,fract((y+p.x*.6)*330.)),tw)); s.ao*=1.-.5*seam;
           // zagniecenia skóry układają się w poprzek kończyn i mocniej w zgięciach
@@ -399,14 +399,14 @@ export function paintMaterial(defines = {}) {
           #define CK(q) step(.5,fract((floor((q).x*5.)+floor((q).y*3.))*.5))
           float rad=pt==1?.125:pt==2?.047:pt==3?.034:pt==4?.080:.046,g0=(an-(pt>3?.80:.35))*rad; vec3 blk=vec3(.0135,.0150,.0170);
           // wspólny krój: zamek, szwy, załamania
-          if(pt==0){ cr=.3+.5*smoothstep(.10,.02,y)+.5*smoothstep(.10,.15,X)*smoothstep(.2,.3,y); zip=F*LN(p.x,.0032); seam=max(LN(y-.330-X*.10,.0011)*(1.-F),LN(y-.405+X*.12,.0012)); }
-          else if(pt==1){ cr=.35+.5*smoothstep(-.02,-.07,y)*F; seam=LN(p.x,.0010)*(1.-smoothstep(.055,.06,y)); }
-          else if(pt==2){ cr=.5+.45*smoothstep(.14,.22,y); seam=LN((an+1.9)*.045,.0011); }
-          else if(pt==3){ cr=max(1.-smoothstep(.06,.12,y)*.6,smoothstep(.15,.20,y)); seam=LN((an+1.9)*.034,.0011); }
-          else if(pt==4){ cr=.8*smoothstep(.09,.02,y)+.7*smoothstep(.33,.40,y); seam=LN((an+2.6)*.07,.0010); }
+          if(pt==0){ cr=.3+.5*smoothstep(.10,.02,y)+.5*smoothstep(.10,.15,X)*smoothstep(.2,.3,y); zip=F*SEAM(p.x,.0032); seam=max(SEAM(y-.330-X*.10,.0011)*(1.-F),SEAM(y-.405+X*.12,.0012)); }
+          else if(pt==1){ cr=.35+.5*smoothstep(-.02,-.07,y)*F; seam=SEAM(p.x,.0010)*(1.-smoothstep(.055,.06,y)); }
+          else if(pt==2){ cr=.5+.45*smoothstep(.14,.22,y); seam=SEAM((an+1.9)*.045,.0011); }
+          else if(pt==3){ cr=max(1.-smoothstep(.06,.12,y)*.6,smoothstep(.15,.20,y)); seam=SEAM((an+1.9)*.034,.0011); }
+          else if(pt==4){ cr=.8*smoothstep(.09,.02,y)+.7*smoothstep(.33,.40,y); seam=SEAM((an+2.6)*.07,.0010); }
           else { cr=.5+.5*smoothstep(.12,.18,y); }
           if(L==2){ s.alb=blk*1.15; s.rough=.55+.08*m; s.spec=.8; cr*=.8;
-            if(pt==0){ float c=mix(.072,mix(.070,.078,F),smoothstep(.02,.34,y)); R=IN(X,c,c+.013)*(1.-smoothstep(-aa,aa,y-.375)); W=IN(X,c+.013,c+.027)*(1.-smoothstep(-aa,aa,y-.375)); float sy=y-.398+X*.20; W=max(W,LN(sy,.0045)); R=max(R,LN(sy-.0085,.0035)); R=max(R,smoothstep(-aa,aa,y-.452));
+            if(pt==0){ float c=mix(.072,mix(.070,.078,F),smoothstep(.02,.34,y)); R=IN(X,c,c+.013)*(1.-smoothstep(-aa,aa,y-.375)); W=IN(X,c+.013,c+.027)*(1.-smoothstep(-aa,aa,y-.375)); float sy=y-.398+X*.20; W=max(W,SEAM(sy,.0045)); R=max(R,SEAM(sy-.0085,.0035)); R=max(R,smoothstep(-aa,aa,y-.452));
               if(p.z>0.){ W=max(W,TX(vec2((p.x+.070)/.054,(y-.315)/.0135),.75,.25)); vec2 q=vec2((p.x-.030)/.050,(y-.314)/.018); W=max(W,BX(q)*CK(q)); R=max(R,TX(vec2((p.x-.030)/.050,(y-.293)/.0125),.75,.25)); }
               else { W=max(W,TX(vec2((-p.x+.064)/.128,(y-.292)/.034),.75,.25)); R=max(R,TX(vec2((-p.x+.056)/.112,(y-.264)/.021),.5,.25)); vec2 q=vec2((-p.x+.045)/.090,(y-.240)/.0145); vec2 q2=vec2(q.x*2.,q.y); W=max(W,BX(q)*CK(q2)); } }
             else if(pt==1){ B=IN(y,.063,.086); float bk=F*IN(X,-1.,.0185)*IN(y,.0610,.0880); met=bk*(1.-IN(X,-1.,.0145)*IN(y,.0655,.0835)); float up=step(.074,y); R=IN(X,.072,.085)*up*(1.-B); W=IN(X,.085,.099)*up*(1.-B); }
@@ -417,23 +417,23 @@ export function paintMaterial(defines = {}) {
               if(pt==5){ float bt=smoothstep(-aa,aa,y-.205); R*=1.-bt; W*=1.-bt; h+=.003*(1.-bt); s.rough=mix(s.rough,.30,bt); } } }
           else if(L==3){ bool jk=pt==0||pt==2||pt==3||(pt==1&&y>.060); float cm=0.,bl=0.;
             if(jk){ s.alb=mix(vec3(.060,.030,.016),vec3(.100,.054,.030),m); s.rough=.36+.14*m; s.spec=1.; cr=min(1.,cr*1.25); } else { s.alb=blk; s.rough=.27+.10*m; s.spec=1.15; }
-            if(pt==0){ cm=LN(y-.396+X*.22,.0022); knit=smoothstep(-aa,aa,y-.450);
-              if(p.z>0.){ cm=max(cm,TX(vec2((p.x+.098)/.196,(y-.125)/.098),0.,.5)); vec2 q=vec2(X-.070,y-.322); float hx=max(abs(q.x)*.866+abs(q.y)*.5,abs(q.y)); if(p.x<0.){ R=1.-smoothstep(-aa,aa,hx-.0125); cm=max(cm,LN(hx-.0095,.0010)); } else { vec2 c=vec2((p.x-.046)/.050,(y-.313)/.018); bl=BX(c); cm=max(cm,BX(c)*CK(c)); } vec2 t=vec2((p.x-.040)/.062,(y-.292)/.0125); cm=max(cm,TX(t,.5,.25)); zip=LN(p.x,.0036); }
+            if(pt==0){ cm=SEAM(y-.396+X*.22,.0022); knit=smoothstep(-aa,aa,y-.450);
+              if(p.z>0.){ cm=max(cm,TX(vec2((p.x+.098)/.196,(y-.125)/.098),0.,.5)); vec2 q=vec2(X-.070,y-.322); float hx=max(abs(q.x)*.866+abs(q.y)*.5,abs(q.y)); if(p.x<0.){ R=1.-smoothstep(-aa,aa,hx-.0125); cm=max(cm,SEAM(hx-.0095,.0010)); } else { vec2 c=vec2((p.x-.046)/.050,(y-.313)/.018); bl=BX(c); cm=max(cm,BX(c)*CK(c)); } vec2 t=vec2((p.x-.040)/.062,(y-.292)/.0125); cm=max(cm,TX(t,.5,.25)); zip=SEAM(p.x,.0036); }
               else { cm=max(cm,TX(vec2((-p.x+.112)/.224,(y-.215)/.112),0.,.5)); vec2 t=vec2((-p.x+.062)/.124,(y-.345)/.024); cm=max(cm,TX(t,.75,.25)); } }
-            else if(pt==1){ float jb=smoothstep(-aa,aa,y-.060); knit=IN(y,.060,.092); h+=.0040*jb; s.ao*=1.-.6*smoothstep(.014,.0,.060-y)*(1.-jb); zip=F*LN(p.x,.0036)*jb; seam*=1.-knit; float pk=LN(SG(vec2(X,y),vec2(.060,.050),vec2(.115,.015)),.0011)*F; seam=max(seam,pk*(1.-knit)); }
-            else if(pt==2){ vec2 q=vec2((an-.05)*.047,y-.085); float hx=max(abs(q.x)*.866+abs(q.y)*.5,abs(q.y)); R=1.-smoothstep(-aa,aa,hx-.0150); cm=LN(hx-.0118,.0011); vec2 c=vec2(q.x/.034+.5,(y-.118)/.020); bl=BX(c); cm=max(cm,BX(c)*CK(c)); float rr=length(vec2(q.x,y-.165)); cm=max(cm,1.-smoothstep(-aa,aa,rr-.0135)); R=max(R,1.-smoothstep(-aa,aa,rr-.0085)); cm*=1.-step(rr,.0085); }
+            else if(pt==1){ float jb=smoothstep(-aa,aa,y-.060); knit=IN(y,.060,.092); h+=.0040*jb; s.ao*=1.-.6*smoothstep(.014,.0,.060-y)*(1.-jb); zip=F*SEAM(p.x,.0036)*jb; seam*=1.-knit; float pk=SEAM(SG(vec2(X,y),vec2(.060,.050),vec2(.115,.015)),.0011)*F; seam=max(seam,pk*(1.-knit)); }
+            else if(pt==2){ vec2 q=vec2((an-.05)*.047,y-.085); float hx=max(abs(q.x)*.866+abs(q.y)*.5,abs(q.y)); R=1.-smoothstep(-aa,aa,hx-.0150); cm=SEAM(hx-.0118,.0011); vec2 c=vec2(q.x/.034+.5,(y-.118)/.020); bl=BX(c); cm=max(cm,BX(c)*CK(c)); float rr=length(vec2(q.x,y-.165)); cm=max(cm,1.-smoothstep(-aa,aa,rr-.0135)); R=max(R,1.-smoothstep(-aa,aa,rr-.0085)); cm*=1.-step(rr,.0085); }
             else if(pt==3){ knit=smoothstep(-aa,aa,y-.212); vec2 t=vec2((y-.040)/.155,(an+.15)*.034/.032+.5); t.x=o>0.?t.x:1.-t.x; cm=TX(t,.5,.25)*(1.-knit); }
-            else if(pt==4){ float kr=IN(y,.300,.392)*smoothstep(-.35,-.1,d.y); h+=.0011*sin(y*900.)*kr*smoothstep(1.4,.5,fwidth(y)*900.); s.ao*=1.-.25*kr*(.5-.5*sin(y*900.)); cr*=1.-.7*kr; seam=max(seam,max(LN(y-.298,.0010),LN((an-.9)*.075,.0010)*(1.-kr))); }
-            else { float bt=smoothstep(-aa,aa,y-.195); h+=.0035*(1.-bt); s.ao*=1.-.5*smoothstep(.0,.012,y-.180)*(1.-bt); s.rough=mix(s.rough,.20,bt); W=bt*IN(an*.046,-.020,.004)*smoothstep(-aa,aa,y-.210); seam=max(seam,LN(y-.055,.0011)*(1.-bt)); cr*=1.-.6*bt; }
+            else if(pt==4){ float kr=IN(y,.300,.392)*smoothstep(-.35,-.1,d.y); h+=.0011*sin(y*900.)*kr*smoothstep(1.4,.5,fwidth(y)*900.); s.ao*=1.-.25*kr*(.5-.5*sin(y*900.)); cr*=1.-.7*kr; seam=max(seam,max(SEAM(y-.298,.0010),SEAM((an-.9)*.075,.0010)*(1.-kr))); }
+            else { float bt=smoothstep(-aa,aa,y-.195); h+=.0035*(1.-bt); s.ao*=1.-.5*smoothstep(.0,.012,y-.180)*(1.-bt); s.rough=mix(s.rough,.20,bt); W=bt*IN(an*.046,-.020,.004)*smoothstep(-aa,aa,y-.210); seam=max(seam,SEAM(y-.055,.0011)*(1.-bt)); cr*=1.-.6*bt; }
             if(knit>0.){ float a=pt==3?an*.034:pt==0?p.x:(an*.11); s.alb=mix(s.alb,vec3(.046,.026,.016),knit); s.rough=mix(s.rough,.85,knit); s.spec=mix(s.spec,.5,knit); float rf=smoothstep(1.6,.5,fwidth(a)*1500.); h+=.0009*sin(a*1500.)*knit*rf; cr*=1.-knit; R*=1.-knit; }
             s.alb=mix(s.alb,vec3(.03,.075,.22),bl); s.alb=mix(s.alb,vec3(.40,.018,.012),R); s.alb=mix(s.alb,vec3(.62,.52,.34),cm); s.rough=mix(s.rough,.62,max(cm,max(R,bl))); h+=.0006*max(cm,max(R,bl)); R=0.; }
           else { s.alb=vec3(.0065,.0068,.0075); s.rough=.115+.05*m; s.spec=1.5; cr*=.75;
-            if(pt==0){ seam=max(seam,LN(X-mix(.050,.088,smoothstep(.02,.33,y)),.0011)); }
-            else if(pt==1){ zip=F*LN(p.x,.0030)*smoothstep(.040,.042,y); seam*=1.-F*step(.04,y); }
-            else if(pt==3) zip=LN((an+.5)*.029,.0024)*smoothstep(-aa,aa,y-.170);
-            else if(pt==4){ float kr=IN(y,.300,.400)*smoothstep(-.35,-.1,d.y); h+=.0013*sin(y*760.)*kr*smoothstep(1.4,.5,fwidth(y)*760.); s.rough=mix(s.rough,.32,kr); cr*=1.-.8*kr; seam=max(seam,max(LN((an-.05)*.07,.0011),max(LN(y-.298,.0011),LN(y-.402,.0011)))); }
-            else if(pt==2){ float kr=IN(y,.055,.150)*step(-.9,an)*step(an,1.1); h+=.0013*sin(y*760.)*kr*smoothstep(1.4,.5,fwidth(y)*760.); s.rough=mix(s.rough,.32,kr); cr*=1.-.8*kr; seam=max(seam,max(LN(y-.053,.0011),LN(y-.152,.0011))); }
-            else if(pt==5){ float bt=smoothstep(-aa,aa,y-.028); h+=.0030*bt; s.ao*=1.-.5*smoothstep(.008,.0,.028-y)*(1.-bt); zip=LN((an-3.0)*.046,.0026)*bt; float st=max(LN(y-.075,.0065),LN(y-.215,.0065)); h+=.0022*st; met=max(met,st*IN(an*.046,-.008,.008)*(1.-IN(an*.046,-.0045,.0045)*step(.35,1.-abs(fract((y-.0685)/.013)-.5)*2.))); } }
+            if(pt==0){ seam=max(seam,SEAM(X-mix(.050,.088,smoothstep(.02,.33,y)),.0011)); }
+            else if(pt==1){ zip=F*SEAM(p.x,.0030)*smoothstep(.040,.042,y); seam*=1.-F*step(.04,y); }
+            else if(pt==3) zip=SEAM((an+.5)*.029,.0024)*smoothstep(-aa,aa,y-.170);
+            else if(pt==4){ float kr=IN(y,.300,.400)*smoothstep(-.35,-.1,d.y); h+=.0013*sin(y*760.)*kr*smoothstep(1.4,.5,fwidth(y)*760.); s.rough=mix(s.rough,.32,kr); cr*=1.-.8*kr; seam=max(seam,max(SEAM((an-.05)*.07,.0011),max(SEAM(y-.298,.0011),SEAM(y-.402,.0011)))); }
+            else if(pt==2){ float kr=IN(y,.055,.150)*step(-.9,an)*step(an,1.1); h+=.0013*sin(y*760.)*kr*smoothstep(1.4,.5,fwidth(y)*760.); s.rough=mix(s.rough,.32,kr); cr*=1.-.8*kr; seam=max(seam,max(SEAM(y-.053,.0011),SEAM(y-.152,.0011))); }
+            else if(pt==5){ float bt=smoothstep(-aa,aa,y-.028); h+=.0030*bt; s.ao*=1.-.5*smoothstep(.008,.0,.028-y)*(1.-bt); zip=SEAM((an-3.0)*.046,.0026)*bt; float st=max(SEAM(y-.075,.0065),SEAM(y-.215,.0065)); h+=.0022*st; met=max(met,st*IN(an*.046,-.008,.008)*(1.-IN(an*.046,-.0045,.0045)*step(.35,1.-abs(fract((y-.0685)/.013)-.5)*2.))); } }
           s.alb=mix(s.alb,vec3(.007),B); s.rough=mix(s.rough,.30,B); h+=.0022*B; if(K>0.) s.alb=mix(s.alb,vec3(.010),K);
           s.alb=mix(s.alb,vec3(.44,.016,.012),R); s.alb=mix(s.alb,vec3(.46,.46,.45),W);
           float tw=smoothstep(.0008,.0003,fwidth(y)); met=max(met,zip*mix(.55,.35+.65*step(.45,fract((y+p.x*.6)*330.)),tw)); s.ao*=1.-.5*seam;
@@ -492,21 +492,47 @@ export function paintMaterial(defines = {}) {
         else if(k==20){ // faktura zdjęta z planszy: przód, tył i bok mieszane według kierunku powierzchni
           vec3 c=texture(tPh,vT.xw/2048.).rgb;
           float l=dot(c,vec3(.3,.6,.1)),hh=sqrt(l)*.0035; vec3 dpx=dFdx(vW),dpy=dFdy(vW),r1=cross(dpy,N),r2=cross(N,dpx); float dt=dot(dpx,r1); vec3 gr=sign(dt)*(dFdx(hh)*r1+dFdy(hh)*r2); gr=clamp(gr/max(abs(dt),1e-9),vec3(-20.),vec3(20.)); float gl=length(gr); N=normalize(N-gr*min(1.,.45/max(gl,1e-4))*near*smoothstep(.2,.35,vTm.z)*smoothstep(.05,.25,dot(N,V)));
-          { float rd=smoothstep(1.7,2.4,c.r/max(c.g,.01)),lea=max(rd,smoothstep(.10,.03,c.r))*step(vL.y,1.5); float fw=max(fwidth(vL.x)+fwidth(vL.z),fwidth(vL.y)),g1=smoothstep(.0060,.0016,fw),up=1.; vec3 q=mat3(.62,.55,-.56,-.73,.66,-.16,.28,.51,.81)*vL*(up>.5?430.:900.); vec3 b=vec3(tnoise(q.yz),tnoise(q.xz),tnoise(q.xy))-.5; N=normalize(N+b*(up>.5?.06:.03)*g1*near*lea); float m=tnoise(vL.xy*13.+vL.z*9.); c*=1.+.12*(m-.5)*lea; float sho=rd*step(.72,vL.y)*step(vL.y,1.03); c*=mix(vec3(1.),vec3(.86,.72,.74),sho); } // ziarno skóry i splot tkaniny
-          float knit=0.; if(vL.y>.30&&vL.y<.86){ // kabaretki: siatka w romby owinięta wokół osi nogi (pozycja spoczynkowa), od nogawki do cholewki
+          { float rd=smoothstep(1.7,2.4,c.r/max(c.g,.01)),lea=max(rd,smoothstep(.10,.03,c.r))*step(vL.y,1.5); float fw=max(fwidth(vL.x)+fwidth(vL.z),fwidth(vL.y)),g1=smoothstep(.0060,.0016,fw),up=1.; vec3 q=mat3(.62,.55,-.56,-.73,.66,-.16,.28,.51,.81)*vL*(up>.5?430.:900.); vec3 b=vec3(tnoise(q.yz),tnoise(q.xz),tnoise(q.xy))-.5; N=normalize(N+b*(up>.5?.06:.03)*g1*near*lea); float m=tnoise(vL.xy*13.+vL.z*9.); c*=1.+.12*(m-.5)*lea; } // ziarno skóry i splot tkaniny
+          // ---- krój i materiał: spodenki ze skóry, rajstopy z siatką, mięśnie nóg ----
+          float cs=vL.z/max(length(vL.xz),.02),wy=.976-.027*cs+.012*(1.-cs*cs),X=abs(vL.x),bareA=smoothstep(.10,.18,c.r)*smoothstep(1.12,1.35,c.r/max(c.b,.01))*(1.-smoothstep(3.4,4.6,c.r/max(c.g,.01))),HH=0.,gloss=0.,nv0=max(dot(N,V),0.);
+          float redA=smoothstep(3.2,5.,c.r/max(c.g,.006)),sh=redA*step(.722,vL.y)*step(vL.y,1.03),pw=max(length(vec3(fwidth(vL.x),fwidth(vL.y),fwidth(vL.z))),1e-5);
+          #define SZW(d,w) (smoothstep((w)+pw,(w)-pw*.3,abs(d))*min(1.,(w)*2.2/pw))
+          if(sh>.3){ float dw=wy-vL.y,dh=vL.y-.737,bk=step(vL.z,0.);
+            float body=smoothstep(.030,.036,dw)*smoothstep(.013,.018,dh); // powyżej pas, poniżej podwinięcie
+            float yoke=dw-(.062+.030*(1.-min(X/.15,1.))),side=vL.z+.012-.10*(vL.y-.86)*step(.86,vL.y);
+            float seam=max(SZW(dw-.033,.0013),SZW(dh-.016,.0012)); seam=max(seam,body*max(max(SZW(vL.x,.0014)*step(.80,vL.y),bk*SZW(yoke,.0013)),SZW(side,.0013)*step(.09,X)));
+            float dsh=step(.35,fract((abs(cs)<.72?vL.x:vL.z)*150.)),dsv=step(.35,fract(vL.y*150.));
+            float st=max(SZW(dw-.0275,.0008),max(SZW(dw-.0055,.0008),SZW(dh-.0205,.0008)))*dsh; st=max(st,body*max(bk*SZW(yoke-.0065,.0008)*dsh,max(SZW(X-.0065,.0008)*step(.80,vL.y),SZW(abs(side)-.0065,.0008)*step(.09,X))*dsv));
+            // zagięcia: poziome pod pośladkiem i w pachwinie, drobne marszczenia przy szwach
+            float n1=tnoise(vec2(vL.x*16.+3.,vL.y*70.+vL.z*22.)),n2=tnoise(vec2(vL.x*34.+vL.z*30.,vL.y*120.)),r1=1.-abs(n1*2.-1.),r2=1.-abs(n2*2.-1.);
+            float fold=max(smoothstep(.835,.765,vL.y)*(.55+.45*bk),smoothstep(-.01,.07,vL.z)*smoothstep(.95,.88,vL.y)*smoothstep(.19,.10,X)),puck=exp(-abs(side)*55.)+exp(-abs(dw-.033)*70.)+bk*exp(-abs(yoke)*60.)+.7*exp(-X*50.);
+            HH+=sh*sh*(body*(.0034*r1*r1*fold+.0011*r2*min(puck,1.2))-.0014*seam+.0006*st+.0016*(1.-body));
+            float big=tnoise(vL.xy*9.+vL.z*7.+5.); vec3 L0=vec3(.128,.0052,.0075); c=mix(c,L0*(.78+.44*big)*(1.+.55*body*r1*r1*r1*fold+.35*(1.-body)*.4),sh);
+            c*=1.-sh*(.58*seam); c=mix(c,vec3(.30,.030,.030),sh*st*.75); gloss=sh*(.10*big-.05); }
+          else if(redA>.01&&vL.y>1.04) c*=mix(vec3(1.),vec3(.62,.50,.55),redA); // kurtka: głębsza czerwień niż lakier motocykla
+          // cień materiału na ciele: tuż pod nogawką i tuż nad pasem
+          c*=1.-.60*bareA*(smoothstep(.700,.736,vL.y)*step(vL.y,.80)+smoothstep(.024,.0,vL.y-wy)*step(.90,vL.y)*step(vL.y,1.04));
+          if(vL.y>.88) c*=mix(vec3(1.),vec3(.84,.80,.80),bareA); // skóra: mniej pomarańczowa i jaskrawa
+          float knit=0.; if(vL.y>.30&&vL.y<.86){ // nogi: drobna siatka w romby na cienkich czarnych rajstopach, od nogawki do cholewki
             float y=vL.y,cx=mix(mix(.105,.114,smoothstep(.517,.443,y)),.128,smoothstep(.443,.36,y)),cz=mix(mix(.007,-.006,smoothstep(.683,.517,y)),-.038,smoothstep(.517,.39,y));
-            vec2 o=vec2(abs(vL.x)-cx,vL.z-cz); float an=atan(o.x,o.y)*18./6.2831853,vv=y*35.; vec2 g=vec2(an+vv,an-vv),d=abs(fract(g)-.5);
-            vec3 lx=dFdx(vL),ly=dFdy(vL); float sx=sign(vL.x); vec2 ax=vec2(dot(vec2(o.y*sx,-o.x),lx.xz),dot(vec2(o.y*sx,-o.x),ly.xz))/max(dot(o,o),1e-5)*18./6.2831853,vy=vec2(lx.y,ly.y)*35.;
-            vec2 fw=vec2(length(ax+vy),length(ax-vy)),w=vec2(.056)+.05*pow(vec2(1.)-min(d*2.,1.),vec2(3.)); vec2 e=max(fw*.75,vec2(.012)),l2=smoothstep(w+e,w-e,vec2(.5)-d)*min(vec2(1.),w*2./max(fw,1e-4)+step(fw,w*2.));
-            float bare=smoothstep(.10,.18,c.r)*smoothstep(1.12,1.35,c.r/max(c.b,.01))*(1.-smoothstep(3.4,4.6,c.r/max(c.g,.01)));
-            float st=min(length(lx)/max(length(dFdx(vW)),1e-6),length(ly)/max(length(dFdy(vW)),1e-6)); knit=max(l2.x,l2.y)*bare*smoothstep(.22,.50,st); c=mix(c,vec3(.012,.011,.013),knit*.94); }
-          s.alb=min(c,vec3(1.))*.80*(.03+.97*vA*vA); s.rough=clamp(mix(vTm.z,.75,knit),.18,1.); s.ao=clamp(vTm.w,.2,1.); s.spec=vA; s.metal=0.; }
+            vec2 o=vec2(X-cx,vL.z-cz); float A0=atan(o.x,o.y),an=A0*30./6.2831853,vv=y*58.; vec2 g=vec2(an+vv,an-vv),d=abs(fract(g)-.5);
+            vec3 lx=dFdx(vL),ly=dFdy(vL); float sx=sign(vL.x); vec2 ax=vec2(dot(vec2(o.y*sx,-o.x),lx.xz),dot(vec2(o.y*sx,-o.x),ly.xz))/max(dot(o,o),1e-5)*30./6.2831853,vy=vec2(lx.y,ly.y)*58.;
+            vec2 fw=vec2(length(ax+vy),length(ax-vy)),w=vec2(.060)+.05*pow(vec2(1.)-min(d*2.,1.),vec2(3.)); vec2 e=max(fw*.75,vec2(.012)),l2=smoothstep(w+e,w-e,vec2(.5)-d)*min(vec2(1.),w*2./max(fw,1e-4)+step(fw,w*2.));
+            float ss=min(length(lx)/max(length(dFdx(vW)),1e-6),length(ly)/max(length(dFdy(vW)),1e-6)); knit=max(l2.x,l2.y)*bareA*smoothstep(.22,.50,ss);
+            // mięśnie: rozdział czworogłowego, pasmo z boku, dwugłowy z tyłu, łezka nad kolanem
+            #define GR(a,w) exp(-pow((A0-(a))/(w),2.))
+            float th=smoothstep(.50,.57,y)*smoothstep(.80,.70,y); HH+=bareA*(th*(.0045*GR(.10,.42)-.0050*GR(.72,.17)+.0040*GR(1.18,.32)-.0055*GR(1.78,.16)+.0040*GR(2.45,.38)-.0040*GR(3.08,.16))+.0050*GR(-.75,.42)*smoothstep(.50,.53,y)*smoothstep(.62,.56,y));
+            float den=.66+.26*pow(1.-nv0,1.4)-.10*smoothstep(.10,.0,abs(y-.505)); c=mix(c,vec3(.016,.0125,.013)+c*.05,den*bareA); // rajstopy: na krawędziach ciemniejsze, na kolanie prześwitują
+            c=mix(c,vec3(.008,.0075,.0085),knit*.95); HH+=.0006*knit; }
+          { vec3 g2=sign(dt)*(dFdx(HH)*r1+dFdy(HH)*r2)/max(abs(dt),1e-9); float l3=length(g2); N=normalize(N-g2*min(1.,.70/max(l3,1e-4))*smoothstep(9.,3.,dist)*smoothstep(.05,.25,dot(N,V))); }
+          float leg=bareA*step(.30,vL.y)*step(vL.y,.738);
+          s.alb=min(c,vec3(1.))*.80*(.03+.97*vA*vA); s.rough=clamp(mix(mix(vTm.z,.46,leg),.7,knit)-gloss,.18,1.); s.ao=clamp(vTm.w,.2,1.); s.spec=vA*mix(1.,.65,leg); s.metal=0.; gSheen=.5*leg; }
         #endif
         else if(k==0){ s.rough*=.85+.3*tnoise(vL.xy*50.+vL.z*40.); }
         #ifdef PHOTO
-        if(k==20){ if(vC.r>.03){ float gy=smoothstep(2.4,1.5,s.alb.r/max(s.alb.g,.004)); s.alb=mix(s.alb,vec3(.030,.010,.009),gy); s.rough=mix(s.rough,.8,gy); s.metal*=1.-gy; s.spec*=1.-.8*gy; } /* spód przednich pół: ciemna podszewka */ float ld=smoothstep(1.7,2.4,s.alb.r/max(s.alb.g,.004)); gCoat=.30*ld*vA; } // lakierowana czerwona skóra
+        if(k==20){ if(vC.r>.03){ float gy=smoothstep(2.4,1.5,s.alb.r/max(s.alb.g,.004)); s.alb=mix(s.alb,vec3(.030,.010,.009),gy); s.rough=mix(s.rough,.8,gy); s.metal*=1.-gy; s.spec*=1.-.8*gy; } /* spód przednich pół: ciemna podszewka */ float ld=smoothstep(1.7,2.4,s.alb.r/max(s.alb.g,.004)); gCoat=(vL.y<1.04?.34:.20)*ld*vA; } // lakierowana czerwona skóra
         #else
-        if(k==0||k==4) gCoat=s.metal<.6?smoothstep(.42,.22,s.rough):0.; else if(k==2) gSheen=.8; // karoserie i owiewki pod bezbarwnym lakierem, tkaniny z meszkiem
+        if(k==0||k==3||k==4) gCoat=s.metal<.6?smoothstep(.42,.24,s.rough):0.; else if(k==2) gSheen=.8; // karoserie i owiewki pod bezbarwnym lakierem, tkaniny z meszkiem
         #endif
         s.n=N; vec3 c=shade(s,vW,gn,V,vec3(0.),0.,kick); oCol=vec4(min(c,vec3(45.)),1.); }`,
     uniforms: { uKick: { value: 1 }, tLogo: { value: defines.RIDER ? suitLogo() : null }, uFit: { value: 0 }, ...(defines.SKIN ? { uB: { value: Array.from({ length: defines.NB || 10 }, () => new THREE.Matrix4()) } } : {}), ...(defines.PHOTO ? { tPh: { value: photoTex() }, uWind: { value: new THREE.Vector4() } } : {}) },
