@@ -60,7 +60,7 @@ async function boot() {
   buildTrees(); buildWater(); buildHills();
   { const s = add(new THREE.SphereGeometry(1, 32, 20), Mt.skyMaterial(), { noShadow: 1 }); s.frustumCulled = false; s.renderOrder = -1; }
 
-  await step(.68, 'Skręcam Svartpilena 401'); const paint = Mt.paintMaterial(), bikeM = Mt.paintMaterial(); bikeM.side = THREE.DoubleSide; bikeM.uniforms.uKick.value = .35; paint.uniforms.uKick.value = .18; const skinM = Mt.paintMaterial({ RIDER: 1 }); skinM.side = THREE.DoubleSide; const make = (kind, fit) => { const ph = fit === 5 ? { NB: 16 } : {}, f = Mt.paintMaterial({ RIDER: 1, SKIN: 1, ...ph, ...(fit === 5 ? { PHOTO: 1 } : {}) }); f.uniforms.uFit.value = fit; const o = buildBike(bikeM, skinM, { mat: f, uB: f.uniforms.uB, depth: Mt.depthMaterial({ SKIN: 1, ...ph }, f.uniforms.uB) }, kind, fit || 1); o.root.visible = false; scene.add(o.root); return o; };
+  await step(.68, 'Skręcam Svartpilena 401'); const paint = Mt.paintMaterial(), bikeM = Mt.paintMaterial(); bikeM.side = THREE.DoubleSide; bikeM.uniforms.uKick.value = .35; paint.uniforms.uKick.value = .18; const skinM = Mt.paintMaterial({ RIDER: 1 }); skinM.side = THREE.DoubleSide; const make = (kind, fit) => { const ph = fit === 5 ? { NB: 16 } : {}, f = Mt.paintMaterial({ RIDER: 1, SKIN: 1, ...ph, ...(fit === 5 ? { PHOTO: 1 } : {}) }); f.uniforms.uFit.value = fit; const o = buildBike(bikeM, skinM, { mat: f, uB: f.uniforms.uB, depth: Mt.depthMaterial({ SKIN: 1, ...ph, ...(fit === 5 ? { PHOTO: 1 } : {}) }, f.uniforms.uB, f.uniforms.uWind) }, kind, fit || 1); o.root.visible = false; scene.add(o.root); return o; };
   const RIDES = [{ name: 'Husqvarna Svartpilen 401', top: 182, spec: SPEC, v4: 0, bike: make('svart', 0) }]; await step(.78, 'Skręcam Panigale V4'); RIDES.push({ name: 'Ducati Panigale V4', top: 280, spec: PANIGALE, v4: 1, bike: make('pani', 5) }); let ride = 0, bike = RIDES[0].bike;
   const traffic = buildTraffic(C, paint, scene, 16), phys = new BikePhysics(W), chase = new ChaseCamera(), snd = new Sound(), fx = effects(); sigM.uniforms.uClock = C.clock; snd.on = store.get('sound', true);
 
@@ -225,7 +225,7 @@ async function boot() {
       const bump = Math.abs(phys.suspV); if (bump > .55 && phys.grounded && phys.landed < 1) hap.hit(24, clamp(bump * .5, .25, .8));
       hap.update(dt, Math.max(dr > .12 ? .16 + .42 * dr * clamp(vel / 12, .4, 1) : 0, phys.donut * .6, phys.burn > .3 ? .5 : 0, pR * spd * .7));
     }
-    if (playing) { bike.tailL.getWorldPosition(v4); const li = lite(); fx.trail(v4, li > 0 ? .45 + .75 * li : 0, dt, v3.set(...(chase.pos || [0, 2, 0])), .16 + .44 * li); }
+    if (playing) { bike.tailL.getWorldPosition(v4); const li = lite(), hot = clamp((li - .22) / .78, 0, 1); /* przy połowie prędkości ledwo widoczna, pełna dopiero przy maksymalnej */ fx.trail(v4, li > 0 ? (.06 + .90 * hot ** 2.2) * Math.min(1, li / .22) : 0, dt, v3.set(...(chase.pos || [0, 2, 0])), .12 + .46 * hot); }
     pipe.lens.update(dt, playing ? vel : 0);
     fx.update(dt);
   }
@@ -236,7 +236,7 @@ async function boot() {
       cam.position.set(q[0], 1.18 + .05 * Math.sin(t * .27), q[1]); cam.up.set(0, 1, 0); cam.lookAt(w[0], .56, w[1]); cam.fov = por ? 52 : 36.5; }
     else { cam.position.set(...chase.pos); cam.up.set(0, 1, 0); cam.lookAt(...chase.look); cam.rotateZ(-chase.roll * -1); cam.fov = chase.fov; }
     cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-    bike.headL.getWorldPosition(G.uHeadP.value); G.uHeadD.value.set(0, -.085, 1).transformDirection(bike.steerIn.matrixWorld); bike.tailL.getWorldPosition(G.uTailP.value); G.uTailC.value.setRGB(1, .05, .03, THREE.LinearSRGBColorSpace).multiplyScalar(.25 + G.uBrake.value * .8 + (started ? .9 * clamp((phys.speed - 9) / 25, 0, 1) : 0));
+    bike.headL.getWorldPosition(G.uHeadP.value); G.uHeadD.value.set(0, -.085, 1).transformDirection(bike.steerIn.matrixWorld); bike.tailL.getWorldPosition(G.uTailP.value); G.uTailC.value.setRGB(1, .05, .03, THREE.LinearSRGBColorSpace).multiplyScalar(.25 + G.uBrake.value * .8 + (started ? .9 * lite() ** 2.5 : 0));
     for (const d of details) { const s = d.geometry.boundingSphere; d.visible = s.center.distanceTo(cam.position) < s.radius + 75; }
     const fy = started ? chase.yaw : 0, k = started ? 24 : 0; if (started) focus.set(phys.x + Math.sin(fy) * k, phys.y + 2, phys.z + Math.cos(fy) * k); else focus.set(stage3.S[0], 1, stage3.S[1]); renderer.info.reset();
     const fast = started ? clamp((phys.speed - 27.8) / 22.2, 0, 1) : 0; // 0 przy 100 km/h, 1 przy 180

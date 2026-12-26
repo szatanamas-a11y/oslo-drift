@@ -300,8 +300,8 @@ export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl
   const neutral = { slide: 0, donut: 0, speed: 13, foot: 0, footSide: 1, lean: 0, steer: 0, beta: 0, aLong: 0, grounded: true, cue: 0, shiftT: 0, throttle: .3, suspV: 0, susp: 0, rpm: 3000, delta: 0, pitch: 0 };
   if (PH) tpose(); else update(neutral, 1 / 60, 0, new THREE.Quaternion(), true); const bindM = []; pose((m, i) => { bindM[i] = m.clone(); });
   if (PH) { skin = { inv: bindM.map(m => m.clone().invert()) }; const fm = new THREE.Mesh(photoGeo(), flesh.mat); fm.frustumCulled = false; fm.userData.rlod = [geo5, geo5, lighter(geo5, .022)]; if (flesh.depth) fm.userData.depthMat = flesh.depth; body.add(fm); for (const k in S) delete S[k]; cue = null; lastLong = 0;
-    // wiatr w rozpiętej kurtce: rośnie od ok. 35 km/h, pełny przy ok. 190; faza biegnie szybciej, gdy szybciej jedziesz
-    const wind = flesh.mat.uniforms.uWind.value, blow = (v, dt, t) => { const k = cl((v - 9) / 44), goal = k * (2 - k) * (1 + .10 * Math.sin(t * 1.9) + .07 * Math.sin(t * 4.3 + 1)); wind.x += (goal - wind.x) * Math.min(1, dt * 3.2); wind.y = (wind.y + dt * (9 + 30 * k)) % 6283.1853; wind.z = (wind.z + dt * (3 + 7 * k)) % 6283.1853; }, upd = (p, dt, t, Q) => { update(p, dt, t, Q); blow(Math.max(0, p.speed || 0), dt, t); }; rag.wind = blow;
+    // wiatr w rozpiętej kurtce: rośnie równo od ok. 30 km/h do ok. 245; gruba skóra, więc tylko powolny oddech
+    const wind = flesh.mat.uniforms.uWind.value, blow = (v, dt, t) => { const k = cl((v - 8) / 60), goal = k * (1.3 - .3 * k); wind.x += (goal - wind.x) * Math.min(1, dt * 1.8); wind.z = (wind.z + dt * (1.2 + 1.6 * k)) % 6283.1853; }, upd = (p, dt, t, Q) => { update(p, dt, t, Q); blow(Math.max(0, p.speed || 0), dt, t); }; rag.wind = blow;
     return { update: upd, micro, rag, parts: [hipG, ...limbs.flatMap(l => [...l.arm, l.hand]), fm] }; }
   skin = buildBody(bindM, g => g < 2 ? SU(g === 0 ? 1 : 0) : SU(1 + (g >> 1), outer(g & 1 ? -1 : 1)), .0100, girl);
   const fm = new THREE.Mesh(skin.buf.geo(), flesh.mat); if (flesh.depth) fm.userData.depthMat = flesh.depth; body.add(fm);

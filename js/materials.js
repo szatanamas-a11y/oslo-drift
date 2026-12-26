@@ -224,7 +224,7 @@ export function leafMaterial(tex) {
 export function leafDepth(tex) {
   return mat({ side: THREE.DoubleSide, uniforms: { tL: { value: tex } }, vertexShader: VERT_COMMON + 'out vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*viewMatrix*wpos(); }', fragmentShader: OUT + 'in vec2 vUv; uniform sampler2D tL; void main(){ if(texture(tL,vUv).a<.42) discard; oCol=vec4(1.); }' });
 }
-export const depthMaterial = (defines = {}, uB) => mat({ defines, uniforms: uB ? { uB } : {}, side: THREE.DoubleSide, vertexShader: VERT_COMMON + `void main(){ gl_Position=projectionMatrix*viewMatrix*wpos(); }`, fragmentShader: OUT + 'void main(){ oCol=vec4(1.); }' });
+export const depthMaterial = (defines = {}, uB, uWind) => mat({ defines, uniforms: { ...(uB ? { uB } : {}), ...(uWind ? { uWind } : {}) }, side: THREE.DoubleSide, vertexShader: VERT_COMMON + `void main(){ gl_Position=projectionMatrix*viewMatrix*wpos(); }`, fragmentShader: OUT + 'void main(){ oCol=vec4(1.); }' });
 
 export function skyMaterial() {
   return mat({

@@ -157,19 +157,17 @@ uniform mat4 uB[NB];
 mat4 skinM(){ return uB[int(aBi.x+.5)]*aBw.x+uB[int(aBi.y+.5)]*aBw.y+uB[int(aBi.z+.5)]*aBw.z+uB[int(aBi.w+.5)]*aBw.w; }
 #endif
 #ifdef PHOTO
-in vec4 aJ; uniform vec4 uWind; // x siła wiatru 0..1, y faza trzepotania, z faza wolnego falowania, w pochylenie na bok
-// rozpięta kurtka: powietrze wchodzi od przodu, nadyma plecy i boki, fala biegnie do tyłu ku dołowi
-float jkH(vec3 q){ float a=sin(q.y*46.+q.z*30.+q.x*9.+uWind.y),b=sin(q.y*27.-q.x*38.+q.z*19.+uWind.y*1.37+1.3),c=sin(q.x*71.+q.y*63.+uWind.y*2.1);
-  float puff=(.017*smoothstep(.10,-.06,q.z)+.011)*(.6+.9*smoothstep(.42,.10,q.y-1.0))*(1.+.16*sin(uWind.z)+.08*sin(uWind.z*2.3+q.x*8.));
-  return uWind.x*(aJ.x*puff+aJ.y*(.0085*a+.0065*b+.0030*c)+aJ.w*(.0042*a+.0030*c)); }
-vec3 jk(vec3 q,vec3 n){ vec3 o=n*jkH(q); float s=q.x<0.?-1.:1.,k=aJ.z*uWind.x; float w=.72+.28*sin(uWind.y*.83+q.y*24.+s*1.1)+.14*sin(uWind.y*1.9+q.y*52.+s);
-  return o+vec3(s*.030,.006,.034)*k*w; }
-vec3 jkN(vec3 q,vec3 n){ if(aJ.x+aJ.y+aJ.w<.004) return n; vec3 t=normalize(cross(abs(n.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.),n)),b=cross(n,t); float e=.006,h=jkH(q); return normalize(n-t*(jkH(q+t*e)-h)/e-b*(jkH(q+b*e)-h)/e); }
+in vec4 aJ; uniform vec4 uWind; // x siła wiatru 0..1, z faza powolnego oddechu
+// gruba skóra: kurtka nadyma się jako jedna sztywna skorupa i podjeżdża na plecach; wierzch i podszewka idą razem, bez fałdek
+vec3 jk(vec3 q){ float w=uWind.x*(1.+.035*sin(uWind.z)),bk=smoothstep(.06,-.04,q.z),up=smoothstep(1.34,1.15,q.y); vec2 a=q.xz-vec2(0.,.03); a/=max(length(a),.03);
+  vec3 o=vec3(a.x,0.,a.y)*mix(.018,.046,bk)*up*aJ.x; o.y+=.060*bk*smoothstep(1.30,1.09,q.y)*aJ.x;
+  o+=vec3(clamp(q.x*14.,-1.,1.)*.030,.006,.030)*aJ.z; return (o+vec3(0.,.004,-.005)*aJ.w)*w; }
+vec3 jkN(vec3 q,vec3 n){ if(aJ.x+aJ.z<.004) return n; vec3 t=normalize(cross(abs(n.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.),n)),b=cross(n,t),o=jk(q); float e=.012; return normalize(n-t*dot(n,jk(q+t*e)-o)/e-b*dot(n,jk(q+b*e)-o)/e); }
 #endif
 vec4 wpos(){
   vec4 p=vec4(position,1.);
   #ifdef PHOTO
-    p.xyz+=jk(position,normal);
+    p.xyz+=jk(position);
   #endif
   #ifdef SKIN
     p=skinM()*p; p/=p.w; // suma wag po zaokrągleniu bywa różna od 1
