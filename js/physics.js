@@ -398,7 +398,7 @@ export class ChaseCamera {
       this.vx += (-this.ex * om * om - this.vx * 2 * 0.6 * om - this.fax * gain * tight) * h;
       this.vz += (-this.ez * om * om - this.vz * 2 * 0.6 * om - this.faz * gain * tight) * h;
       this.ex += this.vx * h; this.ez += this.vz * h;
-      this.rollV += ((b.lean * lerp(0.62, 0.68, this.driftK) * (1 - 0.7 * this.spin) - this.roll) * 40 - this.rollV * 10) * h;
+      this.rollV += ((b.lean * lerp(0.62, 0.68, this.driftK) * (1 - 0.7 * this.spin) - this.roll) * 13 - this.rollV * 7.2) * h;
       this.roll += this.rollV * h;
       // bok: motocykl ucieka na zewnątrz zakrętu (skręt w lewo = w prawo na ekranie) i odsłania stronę, w którą jedzie
       const aL = this.fax * Math.cos(this.yaw) - this.faz * Math.sin(this.yaw), lead = (b.steer || 0) * 3.2 * clamp(b.speed / 9, 0, 1) * (1 - 0.6 * this.spin);

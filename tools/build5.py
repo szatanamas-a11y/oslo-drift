@@ -52,6 +52,15 @@ for j in(0,1):
 hx=(TX[:,1]-TX[:,0])/2; L0=(-LX[:,0,0]+LX[:,1,1])/2; L1=(-LX[:,0,1]+LX[:,1,0])/2
 # pełniejsze biodra i pośladki niż na planszy; faktura dalej liczy się ze starych obrysów
 hx0,L00,TZ0=hx.copy(),L0.copy(),TZ.copy(); WD=np.exp(-((R-682)/42)**2); hx=hx+3*np.exp(-((R-668)/34)**2)-7*np.exp(-((R-748)/30)**2)*(R<752); L0=L0+3*np.exp(-((R-668)/34)**2)-7*np.exp(-((R-752)/30)**2); BK=8*np.exp(-((R-672)/36)**2)+6*np.exp(-((R-728)/16)**2); TZ[:,0]+=BK; cap=np.interp(R,[405,430,450,490,540,553,554],[84,85,86,85,82,78,200]); TZ[:,1]=np.where((R>405)&(R<554),np.minimum(TZ[:,1],cap),TZ[:,1])
+# szczuplejsza sylwetka: talia, uda i łydki węższe od planszy, biodra bez zmian; faktura liczy się z obrysów sprzed zmiany
+L10=L1.copy(); _w=np.exp(-((R-566)/36)**2); hx=hx*(1-.13*_w); _c=(TZ[:,0]+TZ[:,1])/2; _h=(TZ[:,1]-TZ[:,0])/2*(1-.09*_w)
+SL=np.interp(R,[712,752,800,868,905,945,1010,1070,1130,1165],[1,.90,.85,.86,.92,.90,.85,.88,.95,1.]); SL=nd.gaussian_filter1d(SL,6,mode='nearest'); _h=_h*SL; TZ=np.stack([_c-_h,_c+_h],1); _c=(L0+L1)/2; _h=(L0-L1)/2*SL; L0,L1=_c+_h,_c-_h
+# od biodra do kolana jedna płynna krzywa, bez uskoku na końcu nogawki
+from scipy.interpolate import PchipInterpolator as _pc
+def flow(v,pts):
+    q=[(650,np.interp(650,R,v)),*pts,(905,np.interp(905,R,v))]; f=_pc(*zip(*q)); g=(R>=650)&(R<=905); v=v.copy(); v[g]=f(R[g]); return nd.gaussian_filter1d(v,3,mode='nearest')
+_o=[(676,118.6),(705,116.6),(735,112.4),(765,107.8),(800,103.),(840,98.8),(875,97.)]; hx=flow(hx,_o); L0=flow(L0,_o)
+TZ[:,0]=flow(TZ[:,0],[(680,-70.5),(705,-64.),(735,-54.),(765,-47.5),(800,-42.),(840,-37.),(875,-35.)]); TZ[:,1]=flow(TZ[:,1],[(680,66.),(710,63.5),(740,60.),(770,55.5),(805,49.),(840,42.),(875,36.5)])
 # --- ręce: kolumny
 D=np.arange(60,399,1.); AT=np.full((len(D),2),np.nan)
 for i,d in enumerate(D):
@@ -91,11 +100,11 @@ for sg in(-1,1):
     zc=np.interp(d,[60,130,250,398],[-.030,-.034,-.030,-.026])[:,None,None]; hh=(yt-yb)/2; dep=hh*np.interp(d,[60,90,140,200,398],[.45,.70,.95,1.,1.])[:,None,None]
     Q=se(Yg-(yt+yb)/2,hh,Zg-zc,dep,2.1); Q=np.maximum(Q,np.maximum(70/P-Xg*sg,Xg*sg-397/P)); B=smin(B,Q,.030)
 # pośladki: dwie osobne, pochylone elipsoidy wtopione w miednicę i uda (GL: x, wiersz, z środka; promienie)
-GL=dict(x=.076,r=660,z=-.046,a=.092,b=.112,bd=.100,c=.106,k=.040)
+GL=dict(x=.076,r=660,z=-.046,a=.092,b=.112,bd=.128,c=.101,k=.058)
 for sg in(-1,1):
     ex_,ey_,ez_=Xg-sg*GL['x'],Yg-Y(GL['r']),Zg-GL['z']; ey2=ey_+.10*(np.abs(Xg)-GL['x']); eb=np.where(ey2>0,GL['b'],GL['bd']); q=((np.abs(ex_)/GL['a'])**2+(np.abs(ey2)/eb)**2+(np.abs(ez_)/GL['c'])**2)**.5
     E=(q-1)*GL['c']; w=ss(.035,-.03,Zg); B=np.where(Zg<.05,smin(B,E,GL['k']),B)
-B=B+np.where(Zg<-.02,.006*np.exp(-(Xg/.015)**2)*ss(616,650,rY)*(1-ss(716,738,rY)),0) # wcięcie na szwie
+B=B+np.where(Zg<-.02,.006*np.exp(-(Xg/.015)**2)*ss(642,668,rY)*(1-ss(716,738,rY)),0) # wcięcie na szwie
 B=nd.gaussian_filter(B.astype(np.float32),.7)
 def mesh(F,org,h,red):
     v,f,_,_=measure.marching_cubes(F,0.); v=v*h+np.array(org); v=v.astype(np.float32); f=f[:,::-1].astype(np.int32) if red is None else f.astype(np.int32)
@@ -111,7 +120,7 @@ def fixn(v,f,N):
     fn=np.cross(v[f[:,1]]-v[f[:,0]],v[f[:,2]]-v[f[:,0]]); V=np.zeros_like(v)
     for k in range(3): np.add.at(V,f[:,k],fn)
     V/=np.maximum(np.linalg.norm(V,axis=1,keepdims=True),1e-12); w=ss(.2,.7,(V*N).sum(1))[:,None]; N=N*w+V*(1.1-w); return N/np.linalg.norm(N,axis=1,keepdims=True)
-org=(xs[0],ys[0],zs[0]); v,f=mesh(B,org,h,.62); N=fixn(v,f,grad(B,v,org,h))
+org=(xs[0],ys[0],zs[0]); v,f=mesh(B,org,h,.80); N=fixn(v,f,grad(B,v,org,h))
 occ=(B<0).astype(np.float32); ao=np.ones(len(v))
 for s,w in((2.,.35),(5.,.55)):
     o=nd.gaussian_filter(occ,s); p=((v+N*h*s*1.2-np.array(org))/h).T; ao-=.62*w*np.clip(nd.map_coordinates(o,p,order=1,mode='nearest')-.09,0,1)*1.6
@@ -130,7 +139,7 @@ W[:,0]=(1-ch)*(1-th); W[:,1]=ch*(1-arm)*(1-hd); W[:,10]=ch*(1-arm)*hd; W[I,2+sid
 isarm=(ax_>.19)&(r<440); u_=x.copy(); vv=y.copy()
 a_=np.where(r<716,np.interp(r,R,hx)/P,np.interp(r,R,(L0-L1)/2)/P); c_=np.where(r<716,0,np.sign(x)*np.interp(r,R,(L0+L1)/2)/P)
 def ang(s): s=np.clip(s,-1,1); return (.72*s+.28*np.arcsin(s)/(np.pi/2))*.955
-k=~isarm; u_[k]=(c_+a_*ang((x-c_)/np.maximum(a_,1e-3))*np.where(r<716,np.interp(r,R,hx0)/np.interp(r,R,hx),np.interp(r,R,(L00-L1))/np.interp(r,R,(L0-L1))))[k]
+a0_=np.where(r<716,np.interp(r,R,hx0),np.interp(r,R,(L00-L10)/2))/P; c0_=np.where(r<716,0,np.sign(x)*np.interp(r,R,(L00+L10)/2)/P); k=~isarm; u_[k]=(c0_+a0_*ang((x-c_)/np.maximum(a_,1e-3)))[k]
 yt=Y(np.interp(ax_*P,D,AT[:,0])); yb=Y(np.interp(ax_*P,D,AT[:,1])); vv[isarm]=((yt+yb)/2+(yt-yb)/2*ang((y-(yt+yb)/2)/((yt-yb)/2)))[isarm]
 vv=np.clip(vv,.006,1.6)
 _a=np.interp(r,R,(TZ[:,0]+TZ[:,1])/2)/P; _b=np.interp(r,R,(TZ[:,1]-TZ[:,0])/2)/P; _a0=np.interp(r,R,(TZ0[:,0]+TZ0[:,1])/2)/P; _b0=np.interp(r,R,(TZ0[:,1]-TZ0[:,0])/2)/P; zs_=_a0+_b0*np.clip((z-_a)/_b,-.94,.94)
@@ -163,7 +172,7 @@ mt=m2.copy(); mt&=rows>286; mt&=(np.abs(cols-CB)<396)
 put(bk,mt,CB-440,CB+440,250,1230,CB-.68*P,1360,1560,TOP,1370,0)
 msd=m2.copy(); msd&=(rows>560)&(cols<1375); put(A2,msd,1150,1400,250,1230,CS-.150*P,332,1560,TOP,2740,0)
 # bok kurtki zasłania ręka: skóra z próbki materiału, szew i pas u dołu
-sw=nd.gaussian_filter(A2[int(1268*K):int(1392*K),int(1662*K):int(1856*K)],(.7,.7,0)); sw=np.concatenate([sw,sw[::-1]],0); sw=np.concatenate([sw,sw[:,::-1]],1); q0,q1=int((300-TOP)/P*S),int((557-TOP)/P*S)
+sw=nd.gaussian_filter(A2[int(1268*K):int(1392*K),int(1662*K):int(1856*K)],(.7,.7,0)); sw=np.concatenate([sw,sw[::-1]],0); sw=np.concatenate([sw,sw[:,::-1]],1); q0,q1=int((300-TOP)/P*S),int((546.5-TOP)/P*S)
 ii,jj=np.mgrid[q0:q1,0:332]; tl=sw[(ii*2)%sw.shape[0],(jj*2)%sw.shape[1]]*.92; rw=TOP+ii/S*P
 for ln in(511,539): tl*=(1-.55*np.exp(-((rw-ln)/1.1)**2))[...,None]
 tl*=(1-.5*np.exp(-((jj-150-(ii-q0)*.05)/1.6)**2))[...,None]; atlas[q0:q1,2740:3072]=tl
@@ -181,12 +190,25 @@ for c0 in(.68*S,1370+.68*S,2740+.150*S):
     ra=int((302-TOP)/P*S); rb=int((326-TOP)/P*S); c0=int(c0); w_=int(.14*S); L_=max(c0-w_,0 if c0<1360 else 1370 if c0<2730 else 2740); atlas[:ra,L_:c0+w_]=(.035,.034,.036)
     w_=int(.062*S); q_=atlas[ra:rb,c0-w_:c0+w_]; 
     if c0<1360: q_[q_.max(-1)>.30]=(.035,.034,.036)
+# niższy stan: pasek i góra spodenek schodzą o LOW px (600 px/m), skóra nad nimi się wydłuża, materiał pod nimi zagęszcza
+LOW=40; t_a,t_b=int((486-TOP)/P*S),int((700-TOP)/P*S); rr_=TOP+np.arange(t_a,t_b)/S*P
+s_side=np.interp(rr_,[486,541,574+LOW,640,695,700],[486,541,574,640-LOW,695,700]); s_mid=np.interp(rr_,[486,500,574+LOW,640,695,700],[486,500,574,640-LOW,695,700])
+for x0,x1,c0 in((0,1360,.68*S),(1370,2730,None),(2740,3072,None)):
+    xx=np.arange(x1-x0); m_=np.zeros(len(xx)) if c0 is None else 1-ss(.056,.074,np.abs(xx-c0)/S); sr=s_side[:,None]*(1-m_)+s_mid[:,None]*m_; src_=atlas[:,x0:x1].copy()
+    atlas[t_a:t_b,x0:x1]=np.stack([nd.map_coordinates(src_[...,c],((sr-TOP)/P*S,np.broadcast_to(xx,sr.shape)),order=1,mode='nearest') for c in range(3)],-1)
 # gładkie spodenki: zapieczone cienie znikają, zostają szwy i gwiazdka
 t0,t1=int((586-TOP)/P*S),int((751-TOP)/P*S)
 for x0,x1 in((0,1360),(1370,2730),(2740,3072)):
     a_t=atlas[t0:t1,x0:x1]; rm=((a_t[...,0]>1.9*a_t[...,1])&(a_t[...,0]>.18)).astype(np.float32); rm=nd.binary_erosion(rm>0,iterations=2).astype(np.float32); den=nd.gaussian_filter(rm,14)+1e-3
     lw=np.stack([nd.gaussian_filter(a_t[...,c]*rm,14)/den for c in range(3)],-1); tg=np.array([.60,.085,.115]); sf=np.clip(nd.gaussian_filter(rm,1.5),0,1)[...,None]
     hp=np.clip(a_t/np.maximum(lw,.02),.82,1.12); a_t[:]=a_t*(1-sf)+sf*tg*(1+(hp-1)*.55)
+# pasek na biodrach: poza sylwetką planszy zostaje czerń zamiast jasnego tła
+for _x0,_x1,_c,_d in((0,1360,680,-6),(1370,2730,2050,-20),(2740,3072,None,-14)):
+    _b=atlas[int((574+LOW+_d-TOP)/P*S):int((574+LOW+36-TOP)/P*S),_x0:_x1]; _mx,_mn=_b.max(2),_b.min(2); _g=(_mx-_mn<.22*_mx+.006)&(_mx>.05)
+    if _d==-6: _g&=np.abs(np.arange(_x0,_x1)-_c)[None,:]>.086*S
+    _q=_g&(_mx<.66); _g=nd.binary_opening(_g,iterations=2)
+    if _d==-20: _m=np.abs(np.arange(_x0,_x1)-_c)[None,:]<.095*S; _g=np.where(_m,_q&(np.arange(len(_b))[:,None]>11/P*S),_g)
+    _g=np.clip(nd.gaussian_filter(_g.astype(np.float32),1.2)*1.5,0,1)[...,None]; _b[:]=_b*(1-_g)+np.minimum(_b,(.052,.050,.052))*_g
 # krój spodenek: szew środkowy, karczek, szwy boczne, przeszycia i zagniecenia (rysowane w 4x, 1 px atlasu = 1 mm)
 from PIL import ImageDraw,ImageFilter
 def seams(cx,x0,x1,curves,folds):
@@ -204,14 +226,14 @@ def seams(cx,x0,x1,curves,folds):
     T_=atlas[t0:t1,x0:x1]; m_=np.clip(nd.gaussian_filter(((T_[...,0]>1.9*T_[...,1])&(T_[...,0]>.18)).astype(np.float32),1.),0,1)[...,None]
     T_[:]=T_*(1-m_*(.62*g_(dk,3)+.22*g_(dk,14)))*(1+m_*.22*g_(lt,4))*(1+m_*fo[...,None]); T_[:]=T_+(np.array([.80,.23,.24])-T_)*(m_*.75*g_(th,2))
 U=np.linspace(-1,1,60); V_=np.linspace(0,1,60)
-mid=[(0.,614+122*v_) for v_ in V_]; yoke=[(u*.165,643-31*abs(u)**1.15) for u in U]; under=lambda s_:[(s_*(.012+.128*v_),716+13*np.sin(np.pi*min(1,v_*1.15))-15*v_**2.5) for v_ in V_]
-side=lambda s_:[(s_*(.163+.014*np.sin(np.pi*v_)),612+130*v_) for v_ in V_]
+mid=[(0.,644+92*v_) for v_ in V_]; yoke=[(u*.165,669-22*abs(u)**1.15) for u in U]; under=lambda s_:[(s_*(.012+.128*v_),716+13*np.sin(np.pi*min(1,v_*1.15))-15*v_**2.5) for v_ in V_]
+side=lambda s_:[(s_*(.163+.014*np.sin(np.pi*v_)),643+99*v_) for v_ in V_]
 fb=[(s_*u,r,s_*an,le,wd,am) for s_ in(-1,1) for u,r,an,le,wd,am in((.030,706,-40,.030,.0045,.15),(.050,735,-10,.045,.0050,.12),(.028,690,-55,.024,.0040,.10),(.125,722,28,.036,.0055,.10),(.026,655,42,.024,.0045,.10),(.034,668,55,.020,.0040,.07))]
 seams(int(1370+.68*S),1370,2730,[(mid,(-4,4)),(yoke,(4,7)),(side(-1),(-4,)),(side(1),(4,))],fb)
 for s_ in(-1,1): # miękkie załamanie materiału pod krzywizną
     q_=np.array(under(s_)); T_=atlas[t0:t1,1370:2730]; yy,xx=np.mgrid[0:T_.shape[0],0:T_.shape[1]]; o_=np.argsort(q_[:,0]); uu_=(xx-.68*S)/S; d_=(yy+t0)/S*P+TOP-np.interp(uu_,q_[o_,0],q_[o_,1]); e_=ss(.004,.03,uu_*s_)*(1-ss(.095,.14,uu_*s_)); T_[:]=T_*(1-(.30*np.exp(-(d_/2.6)**2)-.12*np.exp(-((d_+7)/5)**2))*e_)[...,None]
 ff=[(s_*u,r,s_*an,le,wd,am) for s_ in(-1,1) for u,r,an,le,wd,am in((.045,700,-30,.040,.0055,.12),(.050,714,-20,.045,.0055,.12),(.110,640,20,.035,.0060,.07))]
-seams(int(.68*S),0,1360,[([(s_*(.075+.07*v_),616+34*v_**2.2) for v_ in V_],(4,)) for s_ in(-1,1)],ff)
+seams(int(.68*S),0,1360,[([(s_*(.075+.07*v_),646+24*v_**2.2) for v_ in V_],(4,)) for s_ in(-1,1)],ff)
 atlas[1570:1700,1700:1830]=(.055,.055,.06)
 lum=atlas.mean(2)
 # szorstkość z materiału
@@ -256,6 +278,10 @@ p=np.concatenate(O['p']);F=np.concatenate(O['f']);nr=np.concatenate(O['nr']);t=n
 print('wierzchołki',len(v),len(hv),len(pv),'trójkąty',len(F)); assert len(p)<65536
 b=lambda a:base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
 bio=io.BytesIO(); im=Image.fromarray((np.clip(atlas,0,1)*255).astype(np.uint8)); im.save(bio,'JPEG',quality=84); __import__('os').makedirs('shots',exist_ok=True); im.resize((1536,1024)).save('shots/atlas5.png')
-d=dict(n=len(p),p=b((p*16000).round().astype(np.int16)),nr=b((nr*127).round().astype(np.int8)),t=b((t*8).round().astype(np.uint16)),m=b((np.clip(m,0,1)*255).round().astype(np.uint8)),bi=b(bi.astype(np.uint8)),bw=b((bw*255).round().astype(np.uint8)),f=b(F.astype(np.uint16)),j=JT,ph=[0,Y(292),(1232-CS)/P],img='data:image/jpeg;base64,'+base64.b64encode(bio.getvalue()).decode())
+# kurtka na wietrze: x nadymanie, y trzepotanie, z rozpięta poła przy zamku, w rękaw
+_ins=ss(-4,4,(CF+x*P)-(591+(r-333)*(-27/209.)))*ss(-4,4,(630+(r-333)*(28/204.))-(CF+x*P))*(z>0); _ed=np.where(x<0,(591+(r-333)*(-27/209.))-(CF+x*P),(CF+x*P)-(630+(r-333)*(28/204.)))/P
+_tor=(r<553)*(1-_ins)*(~isarm); _hem=ss(350,520,r); _puf=_tor*ss(345,455,r)*(1-.45*ss(500,550,r)); _fl=_tor*(.18+.82*_hem)*ss(320,380,r); _pol=(z>0)*(_ed>-.012)*(1-ss(.0,.085,_ed))*(r<553)*ss(345,530,r)*(~isarm)
+_slv=isarm*(~neck)*ss(.17,.24,np.abs(x))*(1-ss(.58,.64,np.abs(x))); JK=np.zeros((len(p),4)); JK[:len(v)]=np.stack([_puf,_fl,_pol,_slv],1)
+d=dict(jk=b((np.clip(JK,0,1)*255).round().astype(np.uint8)),n=len(p),p=b((p*16000).round().astype(np.int16)),nr=b((nr*127).round().astype(np.int8)),t=b((t*8).round().astype(np.uint16)),m=b((np.clip(m,0,1)*255).round().astype(np.uint8)),bi=b(bi.astype(np.uint8)),bw=b((bw*255).round().astype(np.uint8)),f=b(F.astype(np.uint16)),j=JT,ph=[0,Y(292),(1232-CS)/P],img='data:image/jpeg;base64,'+base64.b64encode(bio.getvalue()).decode())
 json.dumps; open('js/rd5.js','w').write('// wygenerowane przez tools/build5.py\nexport default '+json.dumps(d,default=float)+';\n')
 import os; print('rozmiar',os.path.getsize('js/rd5.js')//1024,'KB', {k:[round(float(q),3) for q in w] for k,w in JT.items()})

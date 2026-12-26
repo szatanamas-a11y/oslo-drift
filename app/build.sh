@@ -8,6 +8,7 @@ python3 - <<'PY'
 import re
 s=open('index.html').read()
 face=''.join("@font-face{font-family:'Familjen Grotesk';font-weight:%s;font-display:block;src:url(familjen-grotesk-%s-%s-normal.woff2) format('woff2');unicode-range:%s}"%(w,n,w,u) for w in ('500','700') for n,u in (('latin','U+0000-00FF,U+0131,U+2000-206F,U+20AC,U+2122'),('latin-ext','U+0100-02BA,U+1E00-1EFF')))
+face+="@font-face{font-family:'Big Shoulders Display';font-weight:900;font-display:block;src:url(big-shoulders-display-latin-900-normal.woff2) format('woff2')}"
 s=re.sub(r'<link rel="(preconnect|stylesheet)"[^>]*>\n','',s); s=re.sub(r'<script type="importmap">.*?</script>\n','',s); s=re.sub(r'<meta name="claude:search"[^>]*>\n','',s)
 s=s.replace('<style>','<style>'+face,1).replace('<script type="module" src="js/main.js"></script>','<script src="game.js"></script>')
 assert 'https://' not in s

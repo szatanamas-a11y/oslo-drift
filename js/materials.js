@@ -1,4 +1,5 @@
 // Materiały: fasady, nawierzchnie z odbiciem płaskim, woda, liście, niebo, lakier.
+import { CYCLE } from './street.js';
 import RD5 from './rd5.js';
 import * as THREE from 'three';
 import { COMMON, NOISE, VERT_COMMON } from './glsl.js';
@@ -13,10 +14,17 @@ for (const [k, v] of Object.entries({
   uSunDir: new THREE.Vector3(0, 1, 0), uSunCol: new THREE.Color(), uZen: new THREE.Color(), uHor: new THREE.Color(), uGlow: new THREE.Color(),
   uGnd: new THREE.Color(), uRim: new THREE.Color(), uTime: 0, uLamp: 1, uWet: 1, uCaus: 1, uLit: .4, uShNear: null, uShFar: null, uShNearM: new THREE.Matrix4(), uShFarM: new THREE.Matrix4(),
   uCity: null, uCityR: new THREE.Vector4(), uHeadP: new THREE.Vector3(), uHeadD: new THREE.Vector3(0, 0, 1), uHeadC: new THREE.Color(), uTailP: new THREE.Vector3(), uTailC: new THREE.Color(),
-  uRefl: null, uReflM: new THREE.Matrix4(), uOpera: new THREE.Vector4(), uBrake: 0, uStars: 0, uNoise: noiseTexture(),
+  uRefl: null, uReflM: new THREE.Matrix4(), uOpera: new THREE.Vector4(), uBrake: 0, uStars: 0, uNoise: noiseTexture(), uFb: fbmTexture(),
 })) G[k] = { value: v };
 
 // Te same kałuże, które rysuje shader, policzone na procesorze: koło wie, kiedy wjeżdża w wodę.
+// Gotowy szum fraktalny (4 oktawy, kafel 32 jednostki): jedno próbkowanie zamiast czterech. Tylko tam, gdzie wzór nie musi zgadzać się z fizyką.
+function fbmTexture() {
+  const N = 512, d = new Uint16Array(N * N), f = new Float32Array(N * N);
+  for (let o = 0, per = 32, a = .5; o < 4; o++, per *= 2, a *= .5) { const lat = (i, j) => ND[((j % per + o * 61) & 255) * 256 + ((i % per + o * 37) & 255)] / 255; for (let y = 0; y < N; y++) { const v = y / N * per, j = v | 0; let g = v - j; g = g * g * (3 - 2 * g); for (let x = 0; x < N; x++) { const u = x / N * per, i = u | 0; let h = u - i; h = h * h * (3 - 2 * h); f[y * N + x] += a * ((lat(i, j) * (1 - h) + lat(i + 1, j) * h) * (1 - g) + (lat(i, j + 1) * (1 - h) + lat(i + 1, j + 1) * h) * g); } } }
+  for (let i = 0; i < f.length; i++) d[i] = THREE.DataUtils.toHalfFloat(f[i]);
+  const t = new THREE.DataTexture(d, N, N, THREE.RedFormat, THREE.HalfFloatType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+}
 export const PUD = [.60, .655];
 const tn = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let f = x - i, g = y - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); const q = (a, b) => ND[(b & 255) * 256 + (a & 255)] / 255; return (q(i, j) * (1 - f) + q(i + 1, j) * f) * (1 - g) + (q(i, j + 1) * (1 - f) + q(i + 1, j + 1) * f) * g; };
 export function puddleAt(x, z) { let px = x * .16 + 7.3, py = z * .16 + 7.3, a = .5, s = 0; for (let i = 0; i < 4; i++) { s += a * tn(px, py); [px, py] = [1.6 * px - 1.2 * py, 1.2 * px + 1.6 * py]; a *= .5; } const t = Math.min(1, Math.max(0, (s - PUD[0]) / (PUD[1] - PUD[0]))); return t * t * (3 - 2 * t); }
@@ -124,9 +132,10 @@ export function surfaceMaterial(T) {
       void main(){ vec4 w=wpos(); vW=w.xyz; vN=wnrm(normal); vT=aTyp; vC=aCol; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: COMMON + REFL + OUT + `
       in vec3 vW,vN,vC; flat in float vT; uniform sampler2D aA,aB,pA,pB,cA,cB;
+      float lb; float fb(vec2 p,float k){ return textureLod(uFb,p/32.,max(lb+k,0.)).r; } // k = log2 skali wzoru
       void main(){
         vec3 N=normalize(vN),V=normalize(cameraPosition-vW); int t=int(vT+.5); float dist=length(cameraPosition-vW);
-        bool vert=abs(N.y)<.5; vec2 uv=vert?vec2(dot(vW.xz,vec2(N.z,-N.x)),vW.y):vW.xz; vec2 dx=dFdx(uv),dy=dFdy(uv);
+        bool vert=abs(N.y)<.5; vec2 uv=vert?vec2(dot(vW.xz,vec2(N.z,-N.x)),vW.y):vW.xz; vec2 dx=dFdx(uv),dy=dFdy(uv); lb=.5*log2(max(dot(dx,dx),dot(dy,dy))+1e-9)+4.;
         vec4 a,b; vec2 q;
         Surf s; s.emi=vec3(0.); s.metal=0.; s.spec=1.; float hgt=.5,pudK=1.;
         #define TX(A,B,R) q=uv/R; a=textureGrad(A,q,dx/R,dy/R); b=textureGrad(B,q,dx/R,dy/R);
@@ -135,25 +144,25 @@ export function surfaceMaterial(T) {
         else if(t==4||t==9){ TX(pA,pB,3.) }
         else { TX(aA,aB,2.) }
         vec3 tn=vec3(b.xy*2.-1.,1.); s.alb=a.rgb*vC; s.rough=b.z; s.ao=b.w; hgt=a.a;
-        float big=fbm(vW.xz*.11);
+        float big=fb(vW.xz*.11,-3.2);
         if(t==0){ // łaty i ślady kół
-          float pt=smoothstep(.56,.58,tnoise(floor(vW.xz*.18)+3.)); s.alb*=mix(1.,.72,pt)*(.75+.5*big); if(dist<45.){ float cr=abs(fbm(vW.xz*.42+fbm(vW.xz*1.7)*.35)-.5),ck=smoothstep(.007,.0,cr)*smoothstep(.45,.6,tnoise(vW.xz*.09+5.)); s.alb*=1.-.75*ck; s.ao*=1.-.5*ck; hgt-=ck*.6; } }
-        else if(t==1){ float wr=smoothstep(.35,.62,a.a+.35*fbm(vW.xz*2.2)); s.alb=mix(s.alb,vec3(.62,.61,.57),wr*.9); s.rough*=.8; tn.xy*=.5; }
+          float pt=smoothstep(.56,.58,tnoise(floor(vW.xz*.18)+3.)); s.alb*=mix(1.,.72,pt)*(.75+.5*big); if(dist<45.){ float cr=abs(fb(vW.xz*.42+fb(vW.xz*1.7,.8)*.35,-1.3)-.5),ck=smoothstep(.007,.0,cr)*smoothstep(.45,.6,tnoise(vW.xz*.09+5.)); s.alb*=1.-.75*ck; s.ao*=1.-.5*ck; hgt-=ck*.6; } }
+        else if(t==1){ float wr=smoothstep(.35,.62,a.a+.35*fb(vW.xz*2.2,1.1)); s.alb=mix(s.alb,vec3(.62,.61,.57)*vC,wr*.9); s.rough*=.8; tn.xy*=.5; }
         else if(t==2){ s.alb=vec3(.52,.5,.48); s.metal=1.; s.rough=.22; tn.xy*=.1; s.ao=1.; pudK=0.; }
         else if(t==5){ s.alb=vec3(.42,.41,.40)*(.75+.4*a.a+.2*big); s.rough=.6; tn.xy*=.5; }
-        else if(t==6){ float g=tnoise(vW.xz*19.),g2=fbm(vW.xz*.6); s.alb=mix(vec3(.045,.085,.018),vec3(.13,.15,.035),g*.6+g2*.5); s.rough=.95; tn.xy=(vec2(tnoise(vW.xz*31.),tnoise(vW.zx*29.+9.))-.5)*1.1; s.ao=.55+.45*g; pudK=.0; s.spec=.5; }
+        else if(t==6){ float g=tnoise(vW.xz*19.),g2=fb(vW.xz*.6,-.7); s.alb=mix(vec3(.045,.085,.018),vec3(.13,.15,.035),g*.6+g2*.5); s.rough=.95; tn.xy=(vec2(tnoise(vW.xz*31.),tnoise(vW.zx*29.+9.))-.5)*1.1; s.ao=.55+.45*g; pudK=.0; s.spec=.5; }
         else if(t==7){ // biały marmur z Carrary: płyty i żyłki
           vec2 c=uv*vec2(.42,.62); c.x+=.37*floor(c.y); vec2 f=abs(fract(c)-.5); float j=smoothstep(.494,.5,max(f.x,f.y)); float id=h21(floor(c));
-          float ve=abs(fbm(uv*.8+fbm(uv*2.)*1.6)-.5); s.alb=mix(vec3(.80,.79,.76),vec3(.56,.57,.58),smoothstep(.05,.0,ve)*.7)*(.86+.2*id); s.alb*=1.-.5*j; s.rough=.46+.2*id; tn.xy=vec2(id-.5,fract(id*7.)-.5)*.05+(b.xy*2.-1.)*.2; s.ao=1.-.5*j; pudK=.45; }
+          float ve=abs(fb(uv*.8+fb(uv*2.,1.)*1.6,-.3)-.5); s.alb=mix(vec3(.80,.79,.76),vec3(.56,.57,.58),smoothstep(.05,.0,ve)*.7)*(.86+.2*id); s.alb*=1.-.5*j; s.rough=.46+.2*id; tn.xy=vec2(id-.5,fract(id*7.)-.5)*.05+(b.xy*2.-1.)*.2; s.ao=1.-.5*j; pudK=.45; }
         else if(t==8){ s.alb=vec3(.42,.39,.27)*(.5+.6*a.a+.4*big); s.rough=.9; pudK=0.; }
         else if(t==9){ s.alb*=.8; tn.xy*=1.6; pudK=0.; s.alb=mix(s.alb,vec3(.02,.035,.018),smoothstep(-.2,-1.3,vW.y+.25*big)); }
         float fd=smoothstep(110.,20.,dist); tn.xy*=fd;
         // kałuże: woda zbiera się w zagłębieniach, normalna się wygładza, szorstkość spada
-        float low=fbm(vW.xz*.16+7.3); float pk=pudK*step(.5,N.y),wetK=uWet*pk;
+        float pk=pudK*step(.5,N.y),wetK=uWet*pk; float low=pk>0.?fbm(vW.xz*.16+7.3):0.; // ten sam wzór liczy fizyka (puddleAt), więc zostaje dokładny
         float pud=smoothstep(${PUD[0]},${PUD[1]},low+(.5-hgt)*.16)*pk; float damp_=max(wetK*smoothstep(.25,.6,low+.15),smoothstep(${(PUD[0]-.09).toFixed(3)},${PUD[0]},low)*pk*.9);
         s.alb*=mix(1.,.55,damp_); s.rough=mix(s.rough,s.rough*.52,damp_);
         s.alb=mix(s.alb,s.alb*.55,pud); s.rough=mix(s.rough,.045,pud); s.ao=mix(s.ao,1.,pud*.8);
-        vec2 rip=(vec2(tnoise(vW.xz*2.1+uTime*.7),tnoise(vW.zx*2.3-uTime*.6))-.5)*.012+(vec2(tnoise(vW.xz*.7+3.),tnoise(vW.zx*.8))-.5)*.012; tn.xy=mix(tn.xy,rip,pud);
+        if(pud>0.){ vec2 rip=(vec2(tnoise(vW.xz*2.1+uTime*.7),tnoise(vW.zx*2.3-uTime*.6))-.5)*.012+(vec2(tnoise(vW.xz*.7+3.),tnoise(vW.zx*.8))-.5)*.012; tn.xy=mix(tn.xy,rip,pud); }
         if(t==2) pud=0.;
         tn=normalize(tn); vec3 T=vert?normalize(vec3(N.z,0.,-N.x)):vec3(1,0,0),B=vert?vec3(0,1,0):vec3(0,0,1); s.n=normalize(T*tn.x+B*tn.y+N*tn.z);
         float k=max(wetK,max(pud,damp_*.6)*pk)*smoothstep(.7,.25,s.rough); if(vW.y>.5||t==2) k=0.; if(t==2) k=uWet*.8;
@@ -243,6 +252,12 @@ export function signMaterial(tex) {
     fragmentShader: OUT + `in vec2 vUv; in float vK; uniform sampler2D tS; uniform float uLamp; void main(){ vec3 t=texture(tS,vUv).rgb; vec3 g=textureLod(tS,vUv,4.).rgb; oCol=vec4(t*t*(1.6+4.2*uLamp)*vK+g*.25*uLamp+vec3(.012),1.); }`,
   });
 }
+// Soczewki sygnalizacji: fazę liczy wierzchołek, więc wszystkie skrzyżowania miasta to jedno wywołanie rysowania.
+export function signalMaterial() {
+  return mat({ uniforms: { uClock: { value: 0 } }, vertexShader: VERT_COMMON + `in vec3 aSig; uniform float uClock; out vec3 vC; void main(){ gl_Position=projectionMatrix*viewMatrix*wpos(); float u=mod(uClock+aSig.x+aSig.y*${(CYCLE / 2).toFixed(1)},${CYCLE.toFixed(1)}); int k=int(aSig.z+.5); bool g=u<7.,am=(u>=7.&&u<9.)||u>=${(CYCLE - 1.2).toFixed(1)},r=u>=9.; bool on=k==0?r:k==1?am:g; vC=(k==0?vec3(1.,.035,.015):k==1?vec3(1.,.42,.02):vec3(.03,1.,.42))*(on?7.:.03); }`,
+    fragmentShader: OUT + 'in vec3 vC; void main(){ oCol=vec4(vC,1.); }' });
+}
+
 export function bulbMaterial() {
   return mat({ vertexShader: VERT_COMMON + 'void main(){ gl_Position=projectionMatrix*viewMatrix*wpos(); }', fragmentShader: OUT + 'uniform float uLamp; void main(){ oCol=vec4(vec3(1.,.72,.42)*(.4+uLamp*15.),1.); }' });
 }
@@ -452,11 +467,18 @@ export function paintMaterial(defines = {}) {
         else if(k==20){ // faktura zdjęta z planszy: przód, tył i bok mieszane według kierunku powierzchni
           vec2 a=1./vec2(3072.,2048.); vec3 c=mix(mix(texture(tPh,vT.yw*a).rgb,texture(tPh,vT.xw*a).rgb,vTm.x),texture(tPh,vT.zw*a).rgb,vTm.y);
           float l=dot(c,vec3(.3,.6,.1)),hh=sqrt(l)*.0035; vec3 dpx=dFdx(vW),dpy=dFdy(vW),r1=cross(dpy,N),r2=cross(N,dpx); float dt=dot(dpx,r1); vec3 gr=sign(dt)*(dFdx(hh)*r1+dFdy(hh)*r2); gr=clamp(gr/max(abs(dt),1e-9),vec3(-20.),vec3(20.)); float gl=length(gr); N=normalize(N-gr*min(1.,.45/max(gl,1e-4))*near*smoothstep(.2,.35,vTm.z)*smoothstep(.05,.25,dot(N,V)));
-          s.alb=min(c,vec3(1.))*.80; s.rough=clamp(vTm.z,.18,1.); s.ao=clamp(vTm.w,.2,1.); s.spec=1.; s.metal=0.; }
+          float knit=0.; if(vL.y>.30&&vL.y<.86){ // kabaretki: siatka w romby owinięta wokół osi nogi (pozycja spoczynkowa), od nogawki do cholewki
+            float y=vL.y,cx=mix(mix(.108,.1235,smoothstep(.517,.433,y)),.130,smoothstep(.433,.35,y)),cz=mix(mix(.007,-.004,smoothstep(.683,.517,y)),-.032,smoothstep(.517,.40,y));
+            vec2 o=vec2(abs(vL.x)-cx,vL.z-cz); float an=atan(o.x,o.y)*18./6.2831853,vv=y*35.; vec2 g=vec2(an+vv,an-vv),d=abs(fract(g)-.5);
+            vec3 lx=dFdx(vL),ly=dFdy(vL); float sx=sign(vL.x); vec2 ax=vec2(dot(vec2(o.y*sx,-o.x),lx.xz),dot(vec2(o.y*sx,-o.x),ly.xz))/max(dot(o,o),1e-5)*18./6.2831853,vy=vec2(lx.y,ly.y)*35.;
+            vec2 fw=vec2(length(ax+vy),length(ax-vy)),w=vec2(.056)+.05*pow(vec2(1.)-min(d*2.,1.),vec2(3.)); vec2 e=max(fw*.75,vec2(.012)),l2=smoothstep(w+e,w-e,vec2(.5)-d)*min(vec2(1.),w*2./max(fw,1e-4)+step(fw,w*2.));
+            float bare=smoothstep(.10,.18,c.r)*smoothstep(1.12,1.35,c.r/max(c.b,.01))*(1.-smoothstep(3.4,4.6,c.r/max(c.g,.01)));
+            knit=max(l2.x,l2.y)*bare; c=mix(c,vec3(.012,.011,.013),knit*.94); }
+          s.alb=min(c,vec3(1.))*.80; s.rough=clamp(mix(vTm.z,.75,knit),.18,1.); s.ao=clamp(vTm.w,.2,1.); s.spec=1.; s.metal=0.; }
         #endif
         else if(k==0){ s.rough*=.85+.3*tnoise(vL.xy*50.+vL.z*40.); }
         s.n=N; vec3 c=shade(s,vW,gn,V,vec3(0.),0.,kick); oCol=vec4(min(c,vec3(45.)),1.); }`,
-    uniforms: { uKick: { value: 1 }, tLogo: { value: defines.RIDER ? suitLogo() : null }, uFit: { value: 0 }, ...(defines.SKIN ? { uB: { value: Array.from({ length: defines.NB || 10 }, () => new THREE.Matrix4()) } } : {}), ...(defines.PHOTO ? { tPh: { value: photoTex() } } : {}) },
+    uniforms: { uKick: { value: 1 }, tLogo: { value: defines.RIDER ? suitLogo() : null }, uFit: { value: 0 }, ...(defines.SKIN ? { uB: { value: Array.from({ length: defines.NB || 10 }, () => new THREE.Matrix4()) } } : {}), ...(defines.PHOTO ? { tPh: { value: photoTex() }, uWind: { value: new THREE.Vector4() } } : {}) },
   });
 }
 // faktura czerwonej postaci (atlas z tools/build5.py)

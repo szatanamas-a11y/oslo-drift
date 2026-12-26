@@ -57,10 +57,10 @@ const caps3 = (x, y, z, a, b, r) => { const dx = b[0] - a[0], dy = b[1] - a[1], 
 // siatka postaci z planszy: spakowane liczby całkowite z tools/build5.py
 let geo5 = null; function photoGeo() {
   if (geo5) return geo5; const raw = s => { const q = atob(s), a = new Uint8Array(q.length); for (let i = 0; i < a.length; i++) a[i] = q.charCodeAt(i); return a.buffer; }, g = geo5 = new THREE.BufferGeometry(), F = (a, k) => Float32Array.from(a, v => v * k), n = RD5.n, A = (k, a, c, nm = false) => g.setAttribute(k, new THREE.BufferAttribute(a, c, nm));
-  A('position', F(new Int16Array(raw(RD5.p)), 1 / 16000), 3); A('normal', F(new Int8Array(raw(RD5.nr)), 1 / 127), 3); A('aT', F(new Uint16Array(raw(RD5.t)), 1 / 8), 4); A('aTm', new Uint8Array(raw(RD5.m)), 4, true); A('aBi', F(new Uint8Array(raw(RD5.bi)), 1), 4); A('aBw', new Uint8Array(raw(RD5.bw)), 4, true); g.setIndex(new THREE.BufferAttribute(new Uint16Array(raw(RD5.f)), 1)); return g;
+  A('position', F(new Int16Array(raw(RD5.p)), 1 / 16000), 3); A('normal', F(new Int8Array(raw(RD5.nr)), 1 / 127), 3); A('aT', F(new Uint16Array(raw(RD5.t)), 1 / 8), 4); A('aTm', new Uint8Array(raw(RD5.m)), 4, true); A('aBi', F(new Uint8Array(raw(RD5.bi)), 1), 4); A('aBw', new Uint8Array(raw(RD5.bw)), 4, true); A('aJ', new Uint8Array(raw(RD5.jk)), 4, true); g.setIndex(new THREE.BufferAttribute(new Uint16Array(raw(RD5.f)), 1)); return g;
 }
 
-export function buildRider({ mesh, flesh, body, steerIn, PIV, girl = 0, stand = false }) {
+export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl = 0, stand = false }) { // body: układ postaci, frame: nadwozie motocykla
   const LK = LOOKS[+girl]; M = LK ? { ...M0, stud: M0.sWhite, ...LK.pal } : { ...M0, stud: M0.sWhite };
   // pozycja: przesunięcie manetek i podnóżków, wysokość bioder, pochylenie; na Panigale niżej i dalej do przodu
   const PS = girl ? { g: [-.045, -.145, .14], f: [.182, .478, -.315], hy: -.012, hz: .030, hp: .10, cp: .06, max: 1.08 } : { g: [0, 0, 0], f: [.190, .412, -.272], hy: 0, hz: 0, hp: 0, cp: 0, max: 9 };
@@ -162,7 +162,22 @@ export function buildRider({ mesh, flesh, body, steerIn, PIV, girl = 0, stand = 
       l.leg[2].position.copy(f); l.leg[2].rotation.set(0, s * .22, 0); if (!LK.sleek) l.leg[2].scale.set(.90, 1, .93); }
     if (hair) hair(p, dt, t); if (skin) pose((m, i) => uB[i].multiplyMatrices(m, skin.inv[i]));
   }
+  // poza przy motocyklu na ekranie wyboru. Układ własny postaci: stopy na y = 0, twarz ku +z. K: hip, legs, hands (punkty nadgarstków), head
+  const HI = new THREE.Matrix4(), HB = new THREE.Matrix4();
+  function show(p, dt, t) {
+    const K = p.show, br = Math.sin(t * 1.55 + K.ph), sw = nz(t, .42, K.ph), g = K.look * (.72 + .28 * nz(t, .23, K.ph + 3)) + .10 * nz(t, .61, 5), P = K.hip, Rr = K.rot;
+    hipG.position.set(P[0] + .010 * sw, P[1] + .002 * br, P[2]); hipG.rotation.set(Rr[0], Rr[1] + .025 * sw, Rr[2] - .022 * sw, 'YXZ'); chest.rotation.set(Rr[3] + .014 * br, Rr[4] + .03 * sw, Rr[5] + .020 * sw, 'YXZ');
+    head.rotation.set(K.nod + .05 * nz(t, .37, 7), spr('shy', g, 4, .9, dt), .05 * nz(t, .31, 1) + K.tilt, 'YXZ'); hipG.updateMatrix(); chest.updateMatrix();
+    const C = HB.multiplyMatrices(hipG.matrix, chest.matrix); body.updateWorldMatrix(true, false);
+    limbs.forEach((l, j) => { const s = l.s, a = new V3(s * JS[0], JS[1] + .004 * br, JS[2]).applyMatrix4(C), H = K.hands[j], c = new V3(...H.p); if (H.free) c.x += .006 * sw, c.y += .004 * br; ik(a, c, uA, lA, pole.set(...H.pole), K1); orient(l.arm[0], a, K1, fw3.set(-s * .25, .35, 1)); orient(l.arm[1], K1, c, fw3.set(-s * .7, .25, .7));
+      vz.set(...H.f).normalize(); vy.set(...H.u).addScaledVector(vz, -vz.dot(vy.set(...H.u))).normalize(); vx.crossVectors(vy, vz); basis.makeBasis(vx, vy, vz).setPosition(vb.copy(a).sub(c).setLength(0).add(K1.copy(c)));
+      const par = l.hand.parent; par.updateWorldMatrix(true, false); HI.copy(par.matrixWorld).invert().multiply(body.matrixWorld).multiply(basis); HI.decompose(l.hand.position, l.hand.quaternion, vb);
+      const F = K.legs[j], h = new V3(s * JH[0], JH[1], JH[2]).applyMatrix4(hipG.matrix), f = new V3(F.p[0], F.p[1] + (F.tap ? .012 * mx(0, Math.sin(t * 5.2)) * ss(.2, .8, nz(t, .5, 9)) : 0), F.p[2]), D = f.distanceTo(h), M = (uL + lL) * .992; if (D > M) h.lerp(f, 1 - M / D); ik(h, f, uL, lL, pole.set(...F.pole), K1); orient(l.leg[0], h, K1, fw3.set(s * .1, .35, 1)); orient(l.leg[1], K1, f, fw3.set(s * .12, .25, 1));
+      l.leg[2].position.copy(f); l.leg[2].rotation.set(F.pit || 0, F.yaw || 0, F.rol || 0, 'YXZ'); });
+    if (hair) hair(p, dt, t); now = [p, dt, t]; if (skin) pose((m, i) => uB[i].multiplyMatrices(m, skin.inv[i]));
+  }
   function update(p, dt, t, Q, bind = false) {
+    if (p.show) return show(p, dt, t);
     if (stand) return PH ? tpose(p, dt, t) : standing(p, dt, t, bind ? 0 : 1);
     const dr = p.slide, dn = p.donut || 0, sp = p.speed, slow = p.foot, fS = p.footSide, grip = 1 - dr, air = p.grounded ? 0 : 1, am = bind ? 0 : 1;
     // w zakręt prowadzi gałka, nie dopiero przechył motocykla: ciało składa się pierwsze
@@ -206,7 +221,7 @@ export function buildRider({ mesh, flesh, body, steerIn, PIV, girl = 0, stand = 
       // przy toczeniu stopa odpycha się krokami, szybciej tylko sunie nad asfaltem, na postoju stoi
       const walk = rst ? ss(.15, .5, sp) * (1 - ss(1.7, 2.6, sp)) : 0, pl = step < .6, wz = pl ? mix(.27, -.21, step / .6) : mix(-.21, .27, ss(0, 1, (step - .6) / .4)), wy = pl ? 0 : .06 * Math.sin((step - .6) / .4 * PI), skim = Math.sin(t * 23 + j) * .012 * e * cl(sp / 6);
       const ox = rst ? .32 : .50, oz = rst ? mix(mix(-.05, .20, ss(.8, 3, sp)), wz, walk) : mix(.34, .20, dn), oy = rst ? .10 + wy * walk + ss(1.8, 3.4, sp) * (.035 + .02 * Math.sin(t * 17)) : mx(.10, .115 + Math.tan(abs(tilt)) * ox * .95) + skim;
-      const f = new V3(s * mix(PS.f[0] + .012 * mx(0, kn), ox, e), mix(PS.f[1] + .010 * mx(0, kn), oy, e) + (air ? .02 : 0), mix(PS.f[2] - .018 * mx(0, kn), oz, e)); const cL = Math.cos(p.lean), sL = Math.sin(p.lean), base = body.position.y + mn((f.z - .07) * p.pitch, (f.z + .19) * p.pitch), floor = x => (.106 + (rst ? wy * walk + ss(1.8, 3.4, sp) * (.03 + .02 * Math.sin(t * 17)) : 0) * e + .008 + .045 * (1 - e) * abs(sL) - base + x * sL) / cL; if (!air) f.y = mx(f.y, floor(f.x)); const D = f.distanceTo(hip), mxL = (uL + lL) * .985; if (D > mxL) f.lerp(hip, 1 - mxL / D);
+      const f = new V3(s * mix(PS.f[0] + .012 * mx(0, kn), ox, e), mix(PS.f[1] + .010 * mx(0, kn), oy, e) + (air ? .02 : 0), mix(PS.f[2] - .018 * mx(0, kn), oz, e)); const cL = Math.cos(p.lean), sL = Math.sin(p.lean), base = frame.position.y + mn((f.z - .07) * p.pitch, (f.z + .19) * p.pitch), floor = x => (.106 + (rst ? wy * walk + ss(1.8, 3.4, sp) * (.03 + .02 * Math.sin(t * 17)) : 0) * e + .008 + .045 * (1 - e) * abs(sL) - base + x * sL) / cL; if (!air) f.y = mx(f.y, floor(f.x)); const D = f.distanceTo(hip), mxL = (uL + lL) * .985; if (D > mxL) f.lerp(hip, 1 - mxL / D);
       const kx = mix(.17 + 1.75 * mx(0, kn) + .8 * mn(0, kn) + .05 * nz(t, .61, s * 5) * calm + .12 * still, 1.0, e), kh = floor(0) + .03; pole.set(s * kx, .55, mix(1, .85, e)); ik(hip, f, uL, lL, pole, K1);
       // kolano nad asfaltem: płynnie chowa się tylko tyle, ile trzeba
       if (!air) for (let i = 0; i < 6 && K1.y < floor(K1.x) - .035; i++) { pole.x *= .72; pole.y += .12; ik(hip, f, uL, lL, pole, K1); }
@@ -266,7 +281,9 @@ export function buildRider({ mesh, flesh, body, steerIn, PIV, girl = 0, stand = 
   const neutral = { slide: 0, donut: 0, speed: 13, foot: 0, footSide: 1, lean: 0, steer: 0, beta: 0, aLong: 0, grounded: true, cue: 0, shiftT: 0, throttle: .3, suspV: 0, susp: 0, rpm: 3000, delta: 0, pitch: 0 };
   if (PH) tpose(); else update(neutral, 1 / 60, 0, new THREE.Quaternion(), true); const bindM = []; pose((m, i) => { bindM[i] = m.clone(); });
   if (PH) { skin = { inv: bindM.map(m => m.clone().invert()) }; const fm = new THREE.Mesh(photoGeo(), flesh.mat); fm.frustumCulled = false; if (flesh.depth) fm.userData.depthMat = flesh.depth; body.add(fm); for (const k in S) delete S[k]; cue = null; lastLong = 0;
-    return { update, micro, parts: [hipG, ...limbs.flatMap(l => [...l.arm, l.hand]), fm] }; }
+    // wiatr w rozpiętej kurtce: rośnie od ok. 35 km/h, pełny przy ok. 190; faza biegnie szybciej, gdy szybciej jedziesz
+    const wind = flesh.mat.uniforms.uWind.value, upd = (p, dt, t, Q) => { update(p, dt, t, Q); const v = Math.max(0, p.speed || 0), k = cl((v - 9) / 44), goal = k * (2 - k) * (1 + .10 * Math.sin(t * 1.9) + .07 * Math.sin(t * 4.3 + 1)); wind.x += (goal - wind.x) * Math.min(1, dt * 3.2); wind.y = (wind.y + dt * (9 + 30 * k)) % 6283.1853; wind.z = (wind.z + dt * (3 + 7 * k)) % 6283.1853; };
+    return { update: upd, micro, parts: [hipG, ...limbs.flatMap(l => [...l.arm, l.hand]), fm] }; }
   skin = buildBody(bindM, g => g < 2 ? SU(g === 0 ? 1 : 0) : SU(1 + (g >> 1), outer(g & 1 ? -1 : 1)), .0100, girl);
   const fm = new THREE.Mesh(skin.buf.geo(), flesh.mat); if (flesh.depth) fm.userData.depthMat = flesh.depth; body.add(fm);
   // twarde ochraniacze leżą dokładnie na powierzchni: promień z osi kości do ciała

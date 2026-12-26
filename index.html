@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0d1114">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=Big+Shoulders+Display:wght@900&display=swap">
 <style>
 :root{color-scheme:dark;--ink:#f4f1ea;--acid:#e4ff1a;--night:#0d1114;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px)}
 :root.rot90{--l:env(safe-area-inset-top,0px);--r:env(safe-area-inset-bottom,0px);--t:env(safe-area-inset-right,0px);--b:env(safe-area-inset-left,0px)}
@@ -22,11 +22,13 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-he
 #hud{pointer-events:none;text-shadow:0 1px 6px #0009}
 .load #hud,.menu #hud,.load #pad,.menu #pad,.play #menu,.load #menu,.menu #load,.play #load{display:none}
 #load{background:var(--night);display:grid;place-content:center;gap:14px;text-align:center;padding:24px}#load p{margin:0;font-size:17px;max-width:32ch}#track{height:4px;width:min(260px,70vw);background:#ffffff22;margin:auto;border-radius:2px;overflow:hidden}#bar{height:100%;background:var(--acid);transform:scaleX(0);transform-origin:left;transition:transform .2s}
-#menu{display:grid;align-content:end;justify-items:center;gap:14px;padding:calc(var(--t) + 16px) calc(var(--r) + 28px) calc(var(--b) + 18px) calc(var(--l) + 28px);background:linear-gradient(#0d111400 58%,#0d1114b8);touch-action:none}
-#pick{display:grid;gap:8px;justify-items:center;width:min(440px,100%)}#car{display:flex;align-items:center;justify-content:space-between;width:100%}#car p{margin:0;display:flex;gap:10px;align-items:baseline;font-size:18px;text-shadow:0 1px 6px #000a}#car b{font-weight:700}#vmax{opacity:.8;font-variant-numeric:tabular-nums}
-#car button{width:48px;height:48px;border-radius:50%;background:#0d111480;display:grid;place-items:center}#car i{width:11px;height:11px;border:solid var(--ink);border-width:3px 0 0 3px;transform:translateX(2px) rotate(-45deg)}#next i{transform:translateX(-2px) rotate(135deg)}
-#go{background:var(--ink);color:#11150a;font-weight:700;font-size:20px;border-radius:14px;min-height:50px;width:min(260px,100%)}#go:active{transform:scale(.98)}
-#set{display:none;gap:10px;width:min(440px,100%)}.started #set{display:grid}.started #car{display:none}.started #menu{align-content:center;background:#0d111499}.started #go{width:100%}
+#menu{display:grid;align-content:end;justify-items:center;gap:14px;padding:calc(var(--t) + 16px) calc(var(--r) + 28px) calc(var(--b) + 18px) calc(var(--l) + 28px);background:linear-gradient(#0d111400 45%,#0d1114cc);touch-action:none}
+/* wybór postaci: dwie połowy ekranu, imiona jak na plakacie */
+.hero{position:absolute;top:0;bottom:0;width:50%;padding:0 calc(var(--r) + 30px) calc(var(--b) + 16px) calc(var(--l) + 30px);display:grid;align-content:end;justify-items:start;text-align:left;opacity:.5;transition:opacity .35s;border-radius:0}.hero[aria-pressed=true]{opacity:1}.hero:first-child{left:0}.hero:nth-child(2){right:0;justify-items:end;text-align:right}.hero:focus-visible{outline-offset:-6px}
+.hero b{font:900 clamp(64px,27cqh,150px)/.80 "Big Shoulders Display","Arial Narrow",Impact,sans-serif;letter-spacing:-.01em;text-transform:uppercase;color:#f4f1ea;text-shadow:0 3px 22px #0007}.hero.red b{color:#f0141e}
+.hero span{font-weight:700;font-size:17px;line-height:1.2;margin-top:9px;text-shadow:0 1px 6px #000b}.hero small{font-size:14px;line-height:1.25;opacity:.86;font-variant-numeric:tabular-nums;text-shadow:0 1px 6px #000b}.hero svg{height:30px;width:auto;margin-bottom:9px;filter:drop-shadow(0 1px 5px #0008)}
+#go{position:relative;z-index:1;background:var(--ink);color:#11150a;font-weight:700;font-size:20px;border-radius:14px;min-height:50px;width:min(190px,24cqw)}#go:active{transform:scale(.98)}
+#set{display:none;gap:10px;width:min(440px,100%)}.started #set{display:grid}.started .hero{display:none}.started #menu{align-content:center;background:#0d111499}.started #go{width:100%}
 #times{display:grid;grid-template-columns:repeat(3,1fr);background:#0d1114b8;border-radius:12px;padding:4px}#times button{border-radius:9px;font-size:16px}#times button[aria-pressed=true]{background:var(--ink);color:#15191c;font-weight:700}
 .row{display:flex;flex-wrap:wrap;gap:8px}.row button{flex:1 1 40%;background:#0d1114b8;border-radius:12px;font-size:15px;padding:0 8px}.row button[hidden]{display:none}
 #dash{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:min(300px,calc(100cqw - 2*max(var(--r),var(--l)) - 436px));min-width:200px;opacity:.72;transition:opacity .25s}#dash.lim{opacity:1}
@@ -57,11 +59,13 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-he
   <div class="btn" id="b-gas">A</div><div class="btn" id="b-brake">B</div>
 </div>
 <div id="menu">
-  <div id="pick"><div id="car"><button id="prev" aria-label="Poprzednia postać"><i></i></button><p aria-live="polite"><b id="who"></b><span id="vmax"></span></p><button id="next" aria-label="Następna postać"><i></i></button></div><button id="go">Jedź</button></div>
+  <button class="hero" aria-pressed="false"><svg viewBox="0 0 176 40" aria-label="Husqvarna"><g fill="none" stroke="#f4f1ea" stroke-width="3"><path d="M7 11Q22 3 37 11V23Q35 33 22 38Q9 33 7 23Z"/><path d="M15 15V28M29 15V28M15 21.5H29" stroke-width="3.6"/></g><path d="M13 6L16 0L19 4.6L22 -1L25 4.6L28 0L31 6Q22 2.600 13 6Z" fill="#f4f1ea"/><text x="47" y="27" fill="#f4f1ea" font-family="Familjen Grotesk,sans-serif" font-weight="700" font-size="24" letter-spacing="-.4">Husqvarna</text></svg><b>Marky</b><span>Husqvarna Svartpilen 401</span><small>373 cm³ · 44 KM · do 182 km/h</small></button>
+  <button class="hero red" aria-pressed="false"><svg viewBox="0 0 135 40" aria-label="Ducati"><g transform="translate(3)"><path d="M92 4Q112 -1 131 4Q131 27 112 39Q92 27 92 4Z" fill="#e3121b"/><path d="M95.500 10Q111 13.500 109 34Q113 36 114.500 34.500Q117.500 14 128 7.500Q111 3.500 95.500 10Z" fill="#fff"/></g><text x="0" y="29" fill="#f4f1ea" font-family="Familjen Grotesk,sans-serif" font-weight="700" font-size="25" letter-spacing=".6">DUCATI</text></svg><b>Amber</b><span>Ducati Panigale V4</span><small>1103 cm³ · 215 KM · do 280 km/h</small></button>
+  <button id="go">Jedź</button>
   <div id="set">
     <div id="times" role="group" aria-label="Pora dnia"></div>
-    <div class="row"><button id="quality"></button><button id="snd"></button><button id="hap"></button><button id="fs"></button><button id="road">Wróć na drogę</button><button id="swap">Zmień motocykl</button></div>
-    <p id="ver">Wersja 20</p>
+    <div class="row"><button id="quality"></button><button id="snd"></button><button id="hap"></button><button id="fs"></button><button id="road">Wróć na drogę</button><button id="swap">Zmień postać</button></div>
+    <p id="ver">Wersja 22</p>
   </div>
 </div>
 <div id="load"><p id="loadtxt">Wczytuję</p><div id="track"><div id="bar"></div></div></div>

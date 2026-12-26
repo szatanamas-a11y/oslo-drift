@@ -51,33 +51,32 @@ const DEFS = {
     A=mix(vec3(.7),vec3(1.12),s)*(.7+.4*g)*mix(.45,1.,smoothstep(.0,.14,f.y)*smoothstep(0.,.25,w));` },
 };
 
-export function makeTextures(renderer, size) {
+export function makeTextures(renderer, size, lite = false) { // lite: telefon, słabsze filtrowanie skośne (to ono najbardziej obciążało jezdnię)
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
   quad.frustumCulled = false;
   const scene = new THREE.Scene(); scene.add(quad);
   const cam = new THREE.Camera();
   const vs = 'out vec2 vUv; void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }';
-  const mk = (s, type, srgb) => {
+  const mk = (s, type, an, srgb) => {
     const rt = new THREE.WebGLRenderTarget(s, s, {
       type, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping,
       generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
     });
-    rt.texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    rt.texture.anisotropy = Math.min(an, renderer.capabilities.getMaxAnisotropy()); if (srgb) rt.texture.internalFormat = 'SRGB8_ALPHA8';
     return rt;
   };
   const out = {}; let seed = 1;
-  const aniso = 8;
   for (const [name, d] of Object.entries(DEFS)) {
-    const a = mk(size, THREE.HalfFloatType), b = mk(size, THREE.UnsignedByteType);
+    const h = mk(size, THREE.HalfFloatType, 1), a = mk(size, THREE.UnsignedByteType, lite ? 3 : 8, true), b = mk(size, THREE.UnsignedByteType, lite ? 1 : 4);
     const m1 = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: vs, uniforms: { uSeed: { value: seed++ * 13.7 } },
       fragmentShader: TILE + `void main(){ vec2 uv=vUv; vec3 A=vec3(1.); float H=0.; ${d.body} o=vec4(A,clamp(H,0.,1.)); }`,
     });
-    quad.material = m1; renderer.setRenderTarget(a); renderer.render(scene, cam);
+    quad.material = m1; for (const t of [h, a]) { renderer.setRenderTarget(t); renderer.render(scene, cam); } // h: dokładna wysokość do policzenia normalnych, a: mała wersja do gry
     // z mapy wysokości: normalna (Sobel), AO (różnica z rozmytą okolicą), szorstkość
     const m2 = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: vs,
-      uniforms: { t: { value: a.texture }, k: { value: d.nrm }, r: { value: new THREE.Vector2(...d.rough) } },
+      uniforms: { t: { value: h.texture }, k: { value: d.nrm }, r: { value: new THREE.Vector2(...d.rough) } },
       fragmentShader: `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D t; uniform float k; uniform vec2 r;
       float H(vec2 d){ return textureLod(t,vUv+d/float(textureSize(t,0).x),0.).a; }
       void main(){ float s=float(textureSize(t,0).x)/512.;
@@ -89,7 +88,7 @@ export function makeTextures(renderer, size) {
     });
     quad.material = m2; renderer.setRenderTarget(b); renderer.render(scene, cam);
     out[name] = { a: a.texture, b: b.texture, rep: d.rep };
-    m1.dispose(); m2.dispose();
+    m1.dispose(); m2.dispose(); h.dispose();
   }
   renderer.setRenderTarget(null);
   return out;

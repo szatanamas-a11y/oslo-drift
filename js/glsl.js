@@ -11,7 +11,7 @@ float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)
 
 export const COMMON = NOISE + /* glsl */`
 // Szum z tekstury 256x256: jedno próbkowanie zamiast czterech haszy, ważne na telefonie.
-uniform sampler2D uNoise;
+uniform sampler2D uNoise,uFb;
 float tnoise(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return textureLod(uNoise,(i+f+.5)/256.,0.).r; }
 float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*tnoise(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=.5; } return s; }
 #define PI 3.14159265
@@ -56,10 +56,9 @@ float sunShadow(vec3 wp,vec3 n){
   if(edge>0.){
     float px=1.25/float(textureSize(uShNear,0).x); near=0.;
     c.z-=.0004;
-    for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
-      float w=(x==0?2.:1.)*(y==0?2.:1.);
-      near+=w*shTap(uShNear,vec3(c.xy+vec2(x,y)*px*1.45,c.z)); }
-    near/=16.;
+    // cztery dwuliniowe próbki o wagach stożka 3x3 zamiast dziewięciu
+    near=shTap(uShNear,vec3(c.xy+vec2(-.95,-.95)*px,c.z))+shTap(uShNear,vec3(c.xy+vec2(.95,-.95)*px,c.z))+shTap(uShNear,vec3(c.xy+vec2(-.95,.95)*px,c.z))+shTap(uShNear,vec3(c.xy+vec2(.95,.95)*px,c.z));
+    near*=.25;
   }
   if(edge<1.){
     vec3 f=(uShFarM*vec4(wp+n*.55,1.)).xyz; float px=1./float(textureSize(uShFar,0).x);
@@ -157,8 +156,21 @@ in vec4 aBi,aBw; in vec3 aRest;
 uniform mat4 uB[NB];
 mat4 skinM(){ return uB[int(aBi.x+.5)]*aBw.x+uB[int(aBi.y+.5)]*aBw.y+uB[int(aBi.z+.5)]*aBw.z+uB[int(aBi.w+.5)]*aBw.w; }
 #endif
+#ifdef PHOTO
+in vec4 aJ; uniform vec4 uWind; // x siła wiatru 0..1, y faza trzepotania, z faza wolnego falowania, w pochylenie na bok
+// rozpięta kurtka: powietrze wchodzi od przodu, nadyma plecy i boki, fala biegnie do tyłu ku dołowi
+float jkH(vec3 q){ float a=sin(q.y*46.+q.z*30.+q.x*9.+uWind.y),b=sin(q.y*27.-q.x*38.+q.z*19.+uWind.y*1.37+1.3),c=sin(q.x*71.+q.y*63.+uWind.y*2.1);
+  float puff=(.017*smoothstep(.10,-.06,q.z)+.011)*(.6+.9*smoothstep(.42,.10,q.y-1.0))*(1.+.16*sin(uWind.z)+.08*sin(uWind.z*2.3+q.x*8.));
+  return uWind.x*(aJ.x*puff+aJ.y*(.0085*a+.0065*b+.0030*c)+aJ.w*(.0042*a+.0030*c)); }
+vec3 jk(vec3 q,vec3 n){ vec3 o=n*jkH(q); float s=q.x<0.?-1.:1.,k=aJ.z*uWind.x; float w=.72+.28*sin(uWind.y*.83+q.y*24.+s*1.1)+.14*sin(uWind.y*1.9+q.y*52.+s);
+  return o+vec3(s*.030,.006,.034)*k*w; }
+vec3 jkN(vec3 q,vec3 n){ if(aJ.x+aJ.y+aJ.w<.004) return n; vec3 t=normalize(cross(abs(n.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.),n)),b=cross(n,t); float e=.006,h=jkH(q); return normalize(n-t*(jkH(q+t*e)-h)/e-b*(jkH(q+b*e)-h)/e); }
+#endif
 vec4 wpos(){
   vec4 p=vec4(position,1.);
+  #ifdef PHOTO
+    p.xyz+=jk(position,normal);
+  #endif
   #ifdef SKIN
     p=skinM()*p;
   #endif
@@ -168,6 +180,9 @@ vec4 wpos(){
   return modelMatrix*p;
 }
 vec3 wnrm(vec3 n){
+  #ifdef PHOTO
+    n=jkN(position,n);
+  #endif
   #ifdef SKIN
     n=mat3(skinM())*n;
   #endif

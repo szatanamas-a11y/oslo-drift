@@ -1,0 +1,3 @@
+# widok ulicy z dowolnego miejsca: bash test/view.sh nazwa indeks_ulicy odległość_od_końca bok wysokość [pora]
+N=$1; E=${2:-40}; S=${3:-26}; O=${4:-2.5}; H=${5:-1.9}; Q=${6:-dusk}
+node test/shot.cjs $N "[{n:'v',js:\`g.choose(1);g.setTime('$Q');g.play();g.setTier(2);g.step(400);window.__manual=1;const e=g.C.edges[$E],s=e.L-e.c1-($S);const x=e.A[0]+e.t[0]*s-e.n[0]*($O),z=e.A[1]+e.t[1]*s-e.n[1]*($O);const o=g.pipe.render.bind(g.pipe);g.pipe.render=(cam,fo,q)=>{cam.position.set(x,$H,z);cam.up.set(0,1,0);cam.lookAt(x+e.t[0]*20,$H-.6,z+e.t[1]*20);cam.updateMatrixWorld();fo.set(x+e.t[0]*22,1,z+e.t[1]*22);o(cam,fo,{...q,speed:0,rush:0})};g.draw();return [e.name,e.row,e.col,!!e.tram,e.w,g.C.sig.has(e.b+'')]\`}]" 844 390 1 2

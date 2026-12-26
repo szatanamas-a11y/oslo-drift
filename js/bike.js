@@ -252,7 +252,10 @@ export function buildBike(paint, skin = paint, flesh = null, kind = 'svart', loo
   const fw = new THREE.Group(); fw.position.set(0, FR, FZ); steerIn.add(fw); const fwm = mesh(sport ? sportWheel(FR, .122, .216, .165, false) : wheel(FR, .112, .222, .157, false), fw);
   const rw = new THREE.Group(); rw.position.set(0, RR, RZ); lean.add(rw); const rwm = mesh(sport ? sportWheel(RR, .196, .216, .122, true) : wheel(RR, .15, .222, .113, true), rw);
 
-  const drv = buildRider({ mesh: (g, p) => { const m = new THREE.Mesh(g, skin); p.add(m); return m; }, flesh: flesh || { mat: skin }, body, steerIn, PIV, girl: sport ? look : 0 });
+  // boczna podstawka: widać ją tylko na ekranie wyboru
+  const kb = new Buf(PAINT); rod(kb, [.105, .33, -.12], [.232, .030, -.05], .0105, .0095, M.dark, 10, 1); rod(kb, [.232, .032, -.05], [.262, .026, -.035], .017, .014, M.dark, 8, 1); const stand = mesh(kb.geo(), lean); stand.visible = false;
+  const own = new THREE.Group(), OM = new THREE.Matrix4(), OY = new THREE.Matrix4(); own.matrixAutoUpdate = false; body.add(own); // własny układ postaci: w siodle zgodny z nadwoziem, przy motocyklu stoi na ziemi
+  const drv = buildRider({ mesh: (g, p) => { const m = new THREE.Mesh(g, skin); p.add(m); return m; }, flesh: flesh || { mat: skin }, body: own, frame: body, steerIn, PIV, girl: sport ? look : 0 });
   const Q = new THREE.Quaternion();
 
   function update(p, dt, t) {
@@ -264,6 +267,7 @@ export function buildBike(paint, skin = paint, flesh = null, kind = 'svart', loo
     body.position.set(0, p.susp + py0 - (py0 * cT - pz0 * sT), pz0 - (py0 * sT + pz0 * cT)); const lift = p.pitch > 0 ? Math.min(.025, (FZ - RZ) * p.pitch) : FZ * p.pitch;
     Q.setFromAxisAngle(ax, p.delta * 1.05 + drv.micro(p, t)); steer.quaternion.copy(Q);
     fw.position.y = FR - p.susp * .9 - lift; fwm.rotation.x = p.wheelF; rwm.rotation.x = p.wheelR;
+    stand.visible = !!p.show; if (p.show) { lean.updateMatrix(); body.updateMatrix(); const [x, z, a] = p.show.at; OM.multiplyMatrices(lean.matrix, body.matrix).invert().multiply(OY.makeRotationY(a).setPosition(x, 0, z)); own.matrix.copy(OM); } else own.matrix.identity(); own.matrixWorldNeedsUpdate = true;
     drv.update(p, dt, t, Q);
   }
   root.traverse(o => { if (o.isMesh) o.frustumCulled = false; });

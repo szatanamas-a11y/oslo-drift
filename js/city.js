@@ -1,6 +1,7 @@
 // Generator miasta: krzywa siatka ulic, kwartały, Operahuset, Barcode, Rådhuset, Slottet,
 // tory tramwajowe, latarnie, mapa światła + AO miasta, kolizje i wysokości.
 import * as THREE from 'three';
+import { dressStreets } from './street.js';
 import { SIGNS } from './textures.js';
 
 export const NX = 9, NZ = 6, WATER = -1.1;
@@ -79,7 +80,7 @@ export function cyl(b, x, z, y0, y1, r0, r1, seg, o, cap) {
   for (let i = 0; i < seg; i++) { const k = i0 + i * 2; b.quad(k, k + 1, k + 3, k + 2); }
   if (cap) poly3(b, Array.from({ length: seg }, (_, i) => { const a = i / seg * Math.PI * 2; return [x + Math.cos(a) * r1, y1, z + Math.sin(a) * r1]; }), { ...o, up: 1 });
 }
-function surf(b, pts, typ, col = [1, 1, 1]) {
+export function surf(b, pts, typ, col = [1, 1, 1]) {
   const A = new THREE.Vector3(...pts[0]), B = new THREE.Vector3(...pts[1]), C = new THREE.Vector3(...pts[2]);
   const n = B.sub(A).cross(C.sub(A)).normalize(); let ps = pts;
   if (n.y < -.01) { n.negate(); ps = [...pts].reverse(); }
@@ -442,12 +443,11 @@ export function buildCity() {
     if (j < NZ) edges.push({ a: [i, j], b: [i, j + 1], w: vE(i, j), col: i, name: COLS[i] });
   }
   for (const e of edges) {
-    const A = node(...e.a), B = node(...e.b), L = len2(sub(B, A)), t = nrm2(sub(B, A)), n = outN(A, B); e.A = A; e.B = B; e.t = t; e.L = L;
+    const A = node(...e.a), B = node(...e.b), L = len2(sub(B, A)), t = nrm2(sub(B, A)), n = outN(A, B); e.A = A; e.B = B; e.t = t; e.n = n; e.L = L;
     const c0 = (e.row !== undefined ? colW(e.a[0]) : rowW(e.a[1])) + 7, c1 = (e.row !== undefined ? colW(e.b[0]) : rowW(e.b[1])) + 7;
-    e.c0 = c0; e.c1 = c1; const tram = tramRow.has(tk(e.a + '', e.b + ''));
+    e.c0 = c0; e.c1 = c1; const tram = e.tram = tramRow.has(tk(e.a + '', e.b + ''));
     if (e.row === 3) { const m = c0 - 4.5, k = c1 - 4.5, S = 6; for (let q = 0; q < S; q++) strip(add(A, t, m + (L - m - k) * q / S), add(A, t, m + (L - m - k) * (q + 1) / S), e.w - .02, .012, TY.cobble); }
     else {
-      for (let s = c0 + 2; s < L - c1 - 2; s += 7.5) if (!tram) strip(add(A, t, s), add(A, t, Math.min(s + 3.4, L - c1)), .07, .014, TY.mark);
       if (e.row === NZ || e.row === NZ - 1) for (const q of [-1, 1]) strip(add(add(A, t, c0), n, q * (e.w - .45)), add(add(B, t, -c1), n, q * (e.w - .45)), .06, .014, TY.mark);
     }
     for (const [p, d, c] of [[A, 1, c0], [B, -1, c1]]) {    // pasy
@@ -481,6 +481,8 @@ export function buildCity() {
     for (const off of [-1.75, 1.75]) for (let k = 0; k < full.length; k++) { const m = (k + 1) % full.length, a = add(full[k], nn[k], off), b = add(full[m], nn[m], off), c = mix2(a, b, .5), t = nrm2(sub(b, a)); box(C.posts, [c[0], 5.9, c[1]], t, [len2(sub(b, a)) / 2, .012, .012], { col: [.02, .02, .02] }); }
   }
   C.lamps.push(...[-1, 1].flatMap(s => [8, 30, 52].map(z => { const { o, u, v } = C.opera, p = add(add(o, u, s * 45), v, z); return [p[0], .8 + z * .17, p[1], .35]; })));
+
+  C.mkPoly = mkPoly; dressStreets(C, edges, SIDE);
 
   // ---------- kolizje ----------
   const H = new Hash(16), HS = new Hash(16);
