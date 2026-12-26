@@ -273,5 +273,5 @@ export function buildBike(paint, skin = paint, flesh = null, kind = 'svart', loo
   root.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
   const headL = new THREE.Object3D(); if (sport) { headL.position.set(0, .74, 1.0); body.add(headL); } else { headL.position.set(0, .823, .56); steerIn.add(headL); } const tailL = new THREE.Object3D(); tailL.position.set(0, sport ? 1.0 : .80, sport ? -.84 : -.79); body.add(tailL); const contact = new THREE.Object3D(); contact.position.set(0, .03, RZ); lean.add(contact);
   const riderParts = drv.parts;
-  return { root, update, headL, tailL, contact, steerIn, riderParts };
+  return { root, update, headL, tailL, contact, steerIn, riderParts, frame: body, wheels: [fwm, rwm], rag: drv.rag };
 }

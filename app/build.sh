@@ -2,8 +2,9 @@
 # Buduje: app/www (gra w jednym folderze, bez sieci), dist/oslo-drift.apk (Android), dist/pwa (strona do dodania na ekran początkowy)
 set -e; cd "$(dirname "$0")/.."; unset JAVA_TOOL_OPTIONS
 W=app/www; O=app/out; rm -rf $W $O dist/pwa; mkdir -p $W $O/classes $O/stubs dist
-node_modules/.bin/esbuild js/main.js --bundle --minify --format=iife --target=chrome80,safari15 --outfile=$W/game.js --log-level=warning
+node_modules/.bin/esbuild js/main.js --bundle --minify --external:./jolt.js --format=iife --target=chrome80,safari15 --outfile=$W/game.js --log-level=warning
 cp app/web/*.woff2 app/web/OFL.txt $W/
+cp js/jolt.js $W/jolt.js
 python3 - <<'PY'
 import re
 s=open('index.html').read()

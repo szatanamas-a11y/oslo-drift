@@ -487,7 +487,7 @@ export function buildCity() {
   // ---------- kolizje ----------
   const H = new Hash(16), HS = new Hash(16);
   for (const t of C.trees) C.polys.push(mkPoly(Array.from({ length: 6 }, (_, k) => [t[0] + Math.cos(k * 1.047) * .22, t[1] + Math.sin(k * 1.047) * .22]), { top: 6 }));
-  for (const p of C.parked) { const f = [Math.sin(p[2]), Math.cos(p[2])], r = [f[1], -f[0]]; const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => add(add([p[0], p[1]], f, b * 2.15), r, a * .88)); const ar = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]); C.polys.push(mkPoly(ar > 0 ? q : q.reverse(), { top: 1.4 })); }
+  for (const p of C.parked) { const f = [Math.sin(p[2]), Math.cos(p[2])], r = [f[1], -f[0]]; const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => add(add([p[0], p[1]], f, b * 2.15), r, a * .88)); const ar = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]); C.polys.push(mkPoly(ar > 0 ? q : q.reverse(), { top: 1.4, van: p[4] < .22 })); }
   for (const p of C.polys) H.add(p, p.bb, 1.5);
   for (const p of C.slabs) HS.add(p, p.bb, .5);
   const W = C.world = {

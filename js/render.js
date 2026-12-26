@@ -8,9 +8,9 @@ import { G, depthMaterial } from './materials.js';
 const HF = THREE.HalfFloatType, VS = 'out vec2 vUv; void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }';
 // ev: co ile klatek odświeżać odbicia, at: rozdzielczość mgły i AO względem obrazu, blur: próbki rozmycia pędu
 export const TIERS = [
-  { name: 'niska', px: 0.50e6, msaa: 0, steps: 6, refl: 0.26, shadow: 1024, bloom: 4, ao: 4, blur: 5, ev: 2, at: .34 },
-  { name: 'średnia', px: 0.82e6, msaa: 2, steps: 8, refl: 0.33, shadow: 1536, bloom: 5, ao: 6, blur: 6, ev: 2, at: .40 },
-  { name: 'wysoka', px: 1.4e6, msaa: 4, steps: 13, refl: 0.45, shadow: 2048, bloom: 5, ao: 8, blur: 8, ev: 1, at: .5 },
+  { name: 'niska', px: 0.50e6, msaa: 0, steps: 6, refl: 0.26, shadow: 1024, bloom: 4, ao: 4, blur: 6, ev: 2, at: .34 },
+  { name: 'średnia', px: 0.82e6, msaa: 2, steps: 8, refl: 0.33, shadow: 1536, bloom: 5, ao: 6, blur: 8, ev: 2, at: .40 },
+  { name: 'wysoka', px: 1.4e6, msaa: 4, steps: 13, refl: 0.45, shadow: 2048, bloom: 5, ao: 8, blur: 10, ev: 1, at: .5 },
   { name: 'ultra', px: 2.9e6, msaa: 4, steps: 20, refl: 0.6, shadow: 2048, bloom: 6, ao: 11, blur: 12, ev: 1, at: .5 },
 ];
 
@@ -72,10 +72,7 @@ export class Pipeline {
       vec3 mist(vec2 u,float n){ vec2 q=u*n,c=floor(q); vec2 h=h22(c+uMist.y),f=fract(q)-.5-(h-.5)*.55; float s=h21(c*1.7+uMist.y+7.),lim=uMist.x*(.35+.65*smoothstep(1.15,.1,vUv.y+.25*abs(vUv.x-.5))); float r=mix(.13,.37,s*s)*smoothstep(lim,lim-.12,h21(c+uMist.y+31.)); float d=length(f); return r<.02?vec3(0.):vec3(f/r,1.)*smoothstep(r,r*.72,d); }
       void main(){ vec2 uv=vUv; vec4 dw=vec4(0.); float dm=0.; vec3 mi=vec3(0.); if(uMist.x>.01){ vec2 u=vUv*vec2(uMist.z,1.); mi=mist(u,28.); vec3 m2=mist(u+.37,54.); mi=mi.z>.0?mi:m2; } if(uDrops>.5){ dw=texture(tW,vUv); dm=smoothstep(.02,.30,dw.b); if(dm>0.) uv=clamp(vUv-(dw.rg-.5)*.16*dm,.003,.997); } if(dm<=0.) uv=clamp(uv-mi.xy*.062*mi.z,.003,.997); vec3 c=scene(uv); vec2 r=vUv-uC; float e=dot(r,r);
         // rozmycie pędu: przy dodaniu gazu i dużej prędkości obraz rozciąga się od punktu, w który jedziesz
-        float pz=linZ(textureLod(tDepth,uv,0.).r); float k=uSpd*smoothstep(.035,.40,e)*smoothstep(uNear,uNear+.5,pz); if(k>.015&&dm<.01){ vec3 s=vec3(0.); float j=ign(gl_FragCoord.xy+fract(uTime)*50.),wt=0.; for(int i=0;i<uBN;i++){ float g=(float(i)+j)/float(uBN),w=1.-.45*g; vec2 q=vUv-r*k*.30*g; w*=smoothstep(uNear-.15,uNear+.2,linZ(textureLod(tDepth,q,0.).r))+.002; s+=min(textureLod(tS,q,0.).rgb*trans(q,textureLod(tDepth,q,0.).r)+textureLod(tA,q,0.).rgb,vec3(12.))*w; wt+=w; } c=mix(c,s/wt,smoothstep(.015,.10,k)); }
-        // smugi światła: jasne punkty ciągną się promieniście, a szum po kącie dzieli je na włókna
-        if(uRush>.01&&dm<.01){ float asp=float(textureSize(tS,0).x)/float(textureSize(tS,0).y); vec2 ra=r*vec2(asp,1.); float an=atan(ra.y,ra.x),lr=log(length(ra)+.02),m=uRush*(1.+1.3*uRush*uRush)*smoothstep(.015,.20,e); vec3 st=vec3(0.); float j=ign(gl_FragCoord.yx+fract(uTime)*70.); for(int i=0;i<8;i++){ float g=(float(i)+j)/8.; vec3 b=texture(tB,vUv-r*(.05+.74*g)).rgb; st+=max(min(b,vec3(4.))-.11,vec3(0.))*(1.-g*.7); }
-          float fi=vnoise(vec2(an*46.+80.,lr*1.6-uTime*5.)),fj=vnoise(vec2(an*118.+300.,lr*1.1-uTime*8.)); vec3 loc=texture(tB,vUv-r*.35).rgb; c+=st/8.*m*(.85+13.*fi*fi*fi); c+=m*smoothstep(.70,.98,fj)*(loc*2.2+vec3(.055,.052,.048)); }
+        float pz=linZ(textureLod(tDepth,uv,0.).r); float k=uSpd*smoothstep(.02,.30,e)*smoothstep(uNear,uNear+.5,pz); if(k>.015&&dm<.01){ vec3 s=vec3(0.); float j=ign(gl_FragCoord.xy+fract(uTime)*50.),wt=0.; for(int i=0;i<uBN;i++){ float g=(float(i)+j)/float(uBN),w=1.-.25*g; vec2 q=vUv-r*k*.42*g; w*=smoothstep(uNear-.15,uNear+.2,linZ(textureLod(tDepth,q,0.).r))+.002; s+=min(textureLod(tS,q,0.).rgb*trans(q,textureLod(tDepth,q,0.).r)+textureLod(tA,q,0.).rgb,vec3(12.))*w; wt+=w; } c=mix(c,s/wt,smoothstep(.015,.10,k)); }
         c+=texture(tB,uv).rgb*.85; if(dm>0.){ vec2 dn=dw.rg-.5; c*=mix(1.,.78+.40*dw.b,dm); c+=dm*(smoothstep(.09,.0,length(dn-vec2(-.13,.15)))*(.12+c*1.6)+smoothstep(.12,.36,-dn.y)*(.03+.35*c)); } else if(mi.z>0.){ c*=mix(1.,.84,mi.z); c+=mi.z*(smoothstep(.55,.0,length(mi.xy-vec2(-.35,.42)))*(.12+c*1.45)+smoothstep(.2,.9,-mi.y)*(.05+.40*c)); } if(uMist.x>.01){ float ve=uMist.x*(.35+.65*smoothstep(1.,.0,vUv.y+abs(vUv.x-.5)*.5))*(.75+.5*vnoise(vUv*vec2(uMist.z,1.)*5.+uMist.y)); c=c*(1.-.10*ve)+ve*(texture(tB,vUv).rgb*.32+vec3(.009,.010,.012)); } c*=uExp*uTint*(1.-e*.55);
         c=aces(c); c=mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,1.08); c=mix(c*12.92,1.055*pow(max(c,vec3(0.)),vec3(1./2.4))-.055,step(.0031308,c)); { float fr=floor(uTime*24.); vec2 gp=gl_FragCoord.xy*uGr; float g1=h21(floor(gp)+fr*17.3)-.5,g2=vnoise(gp*.45+fr*9.1)-.5,lm=dot(c,vec3(.3,.6,.1)); c+=(g1*.052+g2*.050)*(.32+.78*uRush)*(.35+.65*smoothstep(1.,.15,lm))*smoothstep(-.02,.10,lm); } c+=(h21(gl_FragCoord.xy+fract(uTime)*61.)-.5)*.008; o=vec4(c*(1.-uFade),1.); }`);
     this.tier = -1; this.lens = new Lens();
@@ -113,7 +110,7 @@ export class Pipeline {
     this.r.setRenderTarget(this.refl); this.r.clear(); this.r.render(this.scene, v); for (const o of hid) o.visible = true;
   }
   // auta: pełny model tylko z bliska; w cieniach i odbiciach zawsze uproszczony
-  lod(p, d) { for (const o of this.lods || (this.lods = this.scene.children.filter(o => o.userData.lod))) { const s = o.boundingSphere; o.geometry = o.userData.lod[p && (!o.frustumCulled || !s || s.center.distanceTo(p) < s.radius + d) ? 0 : 1]; } }
+  lod(p, d, k = 2) { if (!this.rl) { this.rl = []; this.scene.traverse(o => o.userData.rlod && this.rl.push(o)); } for (const o of this.rl) o.geometry = o.userData.rlod[k]; for (const o of this.lods || (this.lods = this.scene.children.filter(o => o.userData.lod))) { const s = o.boundingSphere; o.geometry = o.userData.lod[p && (!o.frustumCulled || !s || s.center.distanceTo(p) < s.radius + d) ? 0 : 1]; } }
   render(cam, focus, o) {
     const r = this.r, q = TIERS[this.tier]; r.autoClear = false;
     this.lod(null, 0);
@@ -121,7 +118,7 @@ export class Pipeline {
     this.shadow(this.nearRT, focus.x, focus.y, focus.z, o.sh || 44, G.uShNearM.value, () => true);
     o.vis?.update(cam); const off = o.vis ? o.vis.groups.filter(g => g.mesh.visible && !g.mesh.userData.vis) : []; for (const g of off) g.mesh.visible = false; // zasłonięte: poza odbiciem i obrazem, ale cień dalej rzucają
     if (this.fr++ % q.ev === 0) this.reflect(cam);
-    this.lod(cam.position, 34);
+    this.lod(cam.position, 34, o.sh ? 0 : 1); // na ekranie wyboru postać w pełnej siatce
     r.setRenderTarget(this.main); r.clear(); r.render(this.scene, cam); for (const g of off) g.mesh.visible = true;
     const u = this.u; u.uCam.value.setFromMatrixPosition(cam.matrixWorld); u.uIP.value.copy(cam.projectionMatrixInverse); u.uCW.value.copy(cam.matrixWorld); u.uNF.value.set(cam.near, cam.far); u.tDepth.value = this.main.depthTexture;
     this.mAtmo.uniforms.uRes.value.set(this.aw, this.ah); this.pass(this.mAtmo, this.atA);

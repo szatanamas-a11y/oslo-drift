@@ -80,7 +80,7 @@ export function buildTraffic(C, paint, scene, nCars = 16) {
       } else { x = t1.x; z = t1.z; }
       const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz > 1e-5 && dx * dx + dz * dz < 25) { const w = Math.atan2(dx, dz); c.yaw += Math.atan2(Math.sin(w - c.yaw), Math.cos(w - c.yaw)) * Math.min(1, dt * 9); } else if (dx * dx + dz * dz >= 25) c.yaw = Math.atan2(t1.tx, t1.tz);
       c.x = x; c.z = z; O.position.set(x, 0, z); O.rotation.set(0, c.yaw, 0); O.scale.setScalar(1); O.updateMatrix(); live[c.van ? 1 : 0].setMatrixAt(i, O.matrix); O.scale.setScalar(0); O.updateMatrix(); live[c.van ? 0 : 1].setMatrixAt(i, O.matrix);
-      dyn.push(mkBox(c.box ||= {}, x, z, c.yaw, 2.15, .92, Math.sin(c.yaw) * c.v, Math.cos(c.yaw) * c.v, 1.45));
+      dyn.push(mkBox(c.box ||= {}, x, z, c.yaw, 2.15, .92, Math.sin(c.yaw) * c.v, Math.cos(c.yaw) * c.v, 1.45)); c.box.van = c.van;
     }); live.forEach(m => m.instanceMatrix.needsUpdate = true);
     trams.forEach((t, i) => {
       const off = 1.75 * t.dir, H = at(t.s * total + t.dir * 7, off), D = Math.hypot(H[0] - bike.x, H[1] - bike.z), J = at(t.s * total, off), ah = (bike.x - J[0]) * (H[0] - J[0]) + (bike.z - J[1]) * (H[1] - J[1]) > 0; const tg = D < 14 && ah ? 0 : 8; t.v += Math.max(-5 * dt, Math.min(1.2 * dt, tg - t.v)); t.s = (t.s + t.dir * t.v * dt / total + 1) % 1;

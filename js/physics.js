@@ -372,6 +372,7 @@ export class BikePhysics {
   bounce(nx, nz, ox = 0, oz = 0) {
     const rel = (this.vx - ox) * nx + (this.vz - oz) * nz;
     if (rel >= 0) return;
+    if (-rel > this.impact) this.hit = { vx: this.vx, vz: this.vz, nx, nz, ox, oz, k: -rel };
     const e = 1.28;
     this.vx -= rel * nx * e; this.vz -= rel * nz * e;
     const fr = clamp(1 + rel * 0.018, 0.55, 1);
@@ -437,7 +438,7 @@ export class ChaseCamera {
     this.fov = damp(this.fov, this.fovBase + 17 * sp + 4 * this.driftK + 5 * this.push * this.push, 4, dt);
     // im szybciej, tym bliżej pleców kierowcy; w drifcie, na kole i w skoku kamera się cofa
     const close = clamp((b.speed - 9) / 37, 0, 1) ** 0.85 * (1 - 0.8 * this.driftK) * (1 - 0.7 * flip) * (1 - fly) * (1 - 0.6 * (b.skid || 0)); this.close = damp(this.close || 0, close, 3, dt);
-    this.dist = damp(this.dist, (wide ? 2.6 : 3.3) - (wide ? 1.05 : 1.2) * close + (wide ? 0.3 : 0.9) * this.driftK + 0.55 * this.spin + 0.75 * flip + 1.1 * fly, 4, dt);
+    this.dist = damp(this.dist, (wide ? 2.6 : 3.3) - (wide ? 0.78 : 1.0) * close + (wide ? 0.55 : 0.9) * this.driftK + 0.55 * this.spin + 0.75 * flip + 1.1 * fly, 4, dt);
     const D = this.dist * ZOOM, halfW = Math.tan(this.fov * Math.PI / 360) * this.aspect * D;
     // głowa kierowcy wychyla się dalej niż koła, więc zostaw na nią miejsce po stronie pochylenia
     const room = 1.5 * Math.max(0, Math.sin(b.lean - this.roll) * Math.sign(lat || 1) * -1);

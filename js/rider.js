@@ -60,6 +60,14 @@ let geo5 = null; function photoGeo() {
   A('position', F(new Int16Array(raw(RD5.p)), 1 / 16000), 3); A('normal', F(new Int8Array(raw(RD5.nr)), 1 / 127), 3); A('aT', F(new Uint16Array(raw(RD5.t)), 1 / 8), 4); A('aTm', new Uint8Array(raw(RD5.m)), 4, true); A('aBi', F(new Uint8Array(raw(RD5.bi)), 1), 4); A('aBw', new Uint8Array(raw(RD5.bw)), 4, true); A('aJ', new Uint8Array(raw(RD5.jk)), 4, true); g.setIndex(new THREE.BufferAttribute(new Uint16Array(raw(RD5.f)), 1)); return g;
 }
 
+// lżejsza siatka: wierzchołki z jednej komórki schodzą w jeden punkt, zwinięte trójkąty wypadają, a reszta atrybutów jest wspólna
+function lighter(g, cell) {
+  const p = g.attributes.position.array, t = g.attributes.aT.array, n = p.length / 3, cells = new Map(), id = new Uint32Array(n), rep = new Uint32Array(n), reps = new Map(), sum = [];
+  for (let i = 0; i < n; i++) { const k = Math.round(p[i * 3] / cell) + 500 + 1000 * (Math.round(p[i * 3 + 1] / cell) + 1000 * (Math.round(p[i * 3 + 2] / cell) + 500)); let c = cells.get(k); if (c === undefined) { cells.set(k, c = sum.length); sum.push([0, 0, 0, 0]); } id[i] = c; const s = sum[c]; s[0] += p[i * 3]; s[1] += p[i * 3 + 1]; s[2] += p[i * 3 + 2]; s[3]++; const q = c + ':' + Math.round(t[i * 4] / 90) + ':' + Math.round(t[i * 4 + 1] / 90); if (!reps.has(q)) reps.set(q, i); rep[i] = reps.get(q); }
+  const P = new Float32Array(p.length); for (let i = 0; i < n; i++) { const s = sum[id[i]]; for (let k = 0; k < 3; k++) P[i * 3 + k] = s[k] / s[3]; } const x = g.index.array, out = []; for (let i = 0; i < x.length; i += 3) { const [a, b, c] = [x[i], x[i + 1], x[i + 2]]; if (id[a] !== id[b] && id[b] !== id[c] && id[a] !== id[c]) out.push(rep[a], rep[b], rep[c]); }
+  const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, k === 'position' ? new THREE.BufferAttribute(P, 3) : g.attributes[k]); h.setIndex(new THREE.BufferAttribute(new Uint16Array(out), 1)); return h;
+}
+
 export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl = 0, stand = false }) { // body: układ postaci, frame: nadwozie motocykla
   const LK = LOOKS[+girl]; M = LK ? { ...M0, stud: M0.sWhite, ...LK.pal } : { ...M0, stud: M0.sWhite };
   // pozycja: przesunięcie manetek i podnóżków, wysokość bioder, pochylenie; na Panigale niżej i dalej do przodu
@@ -276,14 +284,25 @@ export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl
   function pose(fn) { PM[0].copy(hipG.matrix); PM[1].multiplyMatrices(hipG.matrix, chest.matrix); limbs.forEach((l, j) => { [l.arm[0], l.arm[1], l.leg[0], l.leg[1]].forEach((g, k) => { g.updateMatrix(); PM[2 + k * 2 + j].copy(g.matrix); }); }); PM.forEach(fn);
     if (PH) { head.updateMatrix(); hT.multiplyMatrices(PM[1], head.matrix); fn(hT, 10); limbs.forEach((l, j) => { l.leg[2].updateMatrix(); fn(l.leg[2].matrix, 11 + j); }); const o = (i, m) => fn(m, i); if (stand || !skin) tail.bind(o); else tail.step(...now, o); } }
   const hT = new THREE.Matrix4();
+  // ---- bezwładne ciało po wypadku: pozycje kości przychodzą z silnika fizyki ----
+  const rag = (() => { const gs = () => [hipG, chest, head, ...limbs.flatMap(l => [l.arm[0], l.arm[1], l.leg[0], l.leg[1], l.leg[2]])], IW = new THREE.Matrix4(), A = new THREE.Matrix4(), I = new THREE.Matrix4(), p = new V3(), q = new THREE.Quaternion(), s = new V3(), hq = new THREE.Quaternion(), cq = new THREE.Quaternion(), rel = []; let home = null, st = null;
+    return { L: [uA, lA, uL, lL], side: limbs.map(l => l.s),
+      get() { body.updateWorldMatrix(true, true); return gs().map(g => { g.matrixWorld.decompose(p, q, s); return new THREE.Matrix4().compose(p, q, s.set(1, 1, 1)); }); },
+      begin(ph) { body.updateWorldMatrix(true, true); home = body.matrixWorld.clone(); st = { speed: 0, lean: ph.lean, beta: 0, r: 0, steer: 0, grounded: true }; const W = rag.get(); limbs.forEach((l, j) => { l.hand.updateWorldMatrix(true, false); rel[j] = W[4 + j * 5].clone().invert().multiply(l.hand.matrixWorld); }); },
+      set(M, v, dt, t) { // własny układ postaci stoi w miejscu wypadku, żeby włosy czuły prawdziwy ruch, a nie obrót motocykla
+        body.parent.updateWorldMatrix(true, false); body.matrix.copy(body.parent.matrixWorld).invert().multiply(home); body.matrixWorldNeedsUpdate = true; IW.copy(home).invert(); const loc = i => { A.multiplyMatrices(IW, M[i]).decompose(p, q, s); };
+        loc(0); hipG.position.copy(p); hipG.quaternion.copy(q); hq.copy(q).invert(); loc(1); chest.quaternion.copy(hq).multiply(q); cq.copy(q).invert(); loc(2); head.quaternion.copy(cq).multiply(q);
+        limbs.forEach((l, j) => { [l.arm[0], l.arm[1], l.leg[0], l.leg[1], l.leg[2]].forEach((g, k) => { loc(3 + j * 5 + k); g.position.copy(p); g.quaternion.copy(q); }); l.hand.parent.updateWorldMatrix(true, false); A.multiplyMatrices(I.copy(l.hand.parent.matrixWorld).invert(), M[4 + j * 5]).multiply(rel[j]).decompose(l.hand.position, l.hand.quaternion, s); });
+        hipG.updateMatrix(); chest.updateMatrix(); if (hair) hair(st, dt, t); now = [st, dt, t]; if (skin) pose((m, i) => uB[i].multiplyMatrices(m, skin.inv[i])); if (rag.wind) rag.wind(v, dt, t); },
+      end() { for (const k in S) delete S[k]; cue = null; lastLong = 0; } }; })();
 
   // ---- ciało: pozycja wzorcowa to spokojna jazda, z niej powstaje siatka ----
   const neutral = { slide: 0, donut: 0, speed: 13, foot: 0, footSide: 1, lean: 0, steer: 0, beta: 0, aLong: 0, grounded: true, cue: 0, shiftT: 0, throttle: .3, suspV: 0, susp: 0, rpm: 3000, delta: 0, pitch: 0 };
   if (PH) tpose(); else update(neutral, 1 / 60, 0, new THREE.Quaternion(), true); const bindM = []; pose((m, i) => { bindM[i] = m.clone(); });
-  if (PH) { skin = { inv: bindM.map(m => m.clone().invert()) }; const fm = new THREE.Mesh(photoGeo(), flesh.mat); fm.frustumCulled = false; if (flesh.depth) fm.userData.depthMat = flesh.depth; body.add(fm); for (const k in S) delete S[k]; cue = null; lastLong = 0;
+  if (PH) { skin = { inv: bindM.map(m => m.clone().invert()) }; const fm = new THREE.Mesh(photoGeo(), flesh.mat); fm.frustumCulled = false; fm.userData.rlod = [geo5, geo5, lighter(geo5, .022)]; if (flesh.depth) fm.userData.depthMat = flesh.depth; body.add(fm); for (const k in S) delete S[k]; cue = null; lastLong = 0;
     // wiatr w rozpiętej kurtce: rośnie od ok. 35 km/h, pełny przy ok. 190; faza biegnie szybciej, gdy szybciej jedziesz
-    const wind = flesh.mat.uniforms.uWind.value, upd = (p, dt, t, Q) => { update(p, dt, t, Q); const v = Math.max(0, p.speed || 0), k = cl((v - 9) / 44), goal = k * (2 - k) * (1 + .10 * Math.sin(t * 1.9) + .07 * Math.sin(t * 4.3 + 1)); wind.x += (goal - wind.x) * Math.min(1, dt * 3.2); wind.y = (wind.y + dt * (9 + 30 * k)) % 6283.1853; wind.z = (wind.z + dt * (3 + 7 * k)) % 6283.1853; };
-    return { update: upd, micro, parts: [hipG, ...limbs.flatMap(l => [...l.arm, l.hand]), fm] }; }
+    const wind = flesh.mat.uniforms.uWind.value, blow = (v, dt, t) => { const k = cl((v - 9) / 44), goal = k * (2 - k) * (1 + .10 * Math.sin(t * 1.9) + .07 * Math.sin(t * 4.3 + 1)); wind.x += (goal - wind.x) * Math.min(1, dt * 3.2); wind.y = (wind.y + dt * (9 + 30 * k)) % 6283.1853; wind.z = (wind.z + dt * (3 + 7 * k)) % 6283.1853; }, upd = (p, dt, t, Q) => { update(p, dt, t, Q); blow(Math.max(0, p.speed || 0), dt, t); }; rag.wind = blow;
+    return { update: upd, micro, rag, parts: [hipG, ...limbs.flatMap(l => [...l.arm, l.hand]), fm] }; }
   skin = buildBody(bindM, g => g < 2 ? SU(g === 0 ? 1 : 0) : SU(1 + (g >> 1), outer(g & 1 ? -1 : 1)), .0100, girl);
   const fm = new THREE.Mesh(skin.buf.geo(), flesh.mat); if (flesh.depth) fm.userData.depthMat = flesh.depth; body.add(fm);
   // twarde ochraniacze leżą dokładnie na powierzchni: promień z osi kości do ciała
@@ -293,5 +312,5 @@ export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl
     b = new Buf(PAINT); puck(b, .034, onSkin(4 + j, .002, o * .45, -.9, .008), 0); mesh(b.geo(), l.arm[1]); }
     if (girl) return; b = new Buf(PAINT); puck(b, .054, onSkin(8 + j, .020, o * .62, .78, .009), 1); const g = new THREE.Group(); mesh(b.geo(), g); l.leg[1].add(g); });
   for (const k in S) delete S[k]; cue = null; lastLong = 0;
-  return { update, micro, parts: [hipG, ...limbs.flatMap(l => [...l.arm, l.hand, ...l.leg]), fm, ...(hairMesh ? [hairMesh] : [])] };
+  return { update, micro, rag, parts: [hipG, ...limbs.flatMap(l => [...l.arm, l.hand, ...l.leg]), fm, ...(hairMesh ? [hairMesh] : [])] };
 }

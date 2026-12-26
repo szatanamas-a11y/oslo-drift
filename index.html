@@ -19,6 +19,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--night);color:var
 #gl{position:absolute;inset:0;width:100%;height:100%;display:block}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px}button:focus-visible{outline:3px solid var(--acid);outline-offset:3px}
 #pad,#hud,#menu,#load{position:absolute;inset:0}
+#pad,#hud{transition:opacity .35s}#pad.off,#hud.off{opacity:0}
 #hud{pointer-events:none;text-shadow:0 1px 6px #0009}
 .load #hud,.menu #hud,.load #pad,.menu #pad,.play #menu,.load #menu,.menu #load,.play #load{display:none}
 #load{background:var(--night);display:grid;place-content:center;gap:14px;text-align:center;padding:24px}#load p{margin:0;font-size:17px;max-width:32ch}#track{height:4px;width:min(260px,70vw);background:#ffffff22;margin:auto;border-radius:2px;overflow:hidden}#bar{height:100%;background:var(--acid);transform:scaleX(0);transform-origin:left;transition:transform .2s}
@@ -65,7 +66,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-he
   <div id="set">
     <div id="times" role="group" aria-label="Pora dnia"></div>
     <div class="row"><button id="quality"></button><button id="snd"></button><button id="hap"></button><button id="fs"></button><button id="road">Wróć na drogę</button><button id="swap">Zmień postać</button></div>
-    <p id="ver">Wersja 26</p>
+    <p id="ver">Wersja 27<span id="fps"></span></p>
   </div>
 </div>
 <div id="load"><p id="loadtxt">Wczytuję</p><div id="track"><div id="bar"></div></div></div>
