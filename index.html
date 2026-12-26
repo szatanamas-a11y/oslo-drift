@@ -36,7 +36,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-he
 #times{display:grid;grid-template-columns:repeat(3,1fr);background:#0d1114b8;border-radius:12px;padding:4px}#times button{border-radius:9px;font-size:16px}#times button[aria-pressed=true]{background:var(--ink);color:#15191c;font-weight:700}
 .row{display:flex;flex-wrap:wrap;gap:8px}.row button{flex:1 1 40%;background:#0d1114b8;border-radius:12px;font-size:15px;padding:0 8px}.row button[hidden]{display:none}
 #dash{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:min(300px,calc(100cqw - 2*max(var(--r),var(--l)) - 436px));min-width:200px;opacity:.72;transition:opacity .25s}#dash.lim{opacity:1}
-#dash svg{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 1px 3px #0008)}#dash path{fill:none}#arc0{stroke:#ffffff33;stroke-width:4}#arcR{stroke:#ffffff70;stroke-width:4}#tick{stroke:#f4f1ea80;stroke-width:1.5}#rpm{stroke:#fff;stroke-width:5;stroke-dasharray:0 1000}
+#benchbox{display:none;position:absolute;inset:0;z-index:50;place-content:center;background:#0d1114;color:#f4f1ea;font:500 14px/1.5 ui-monospace,Menlo,monospace;white-space:pre;padding:12px}#dash svg{display:block;width:100%;height:auto;overflow:visible}#dash path{fill:none}#arc0{stroke:#ffffff33;stroke-width:4}#arcR{stroke:#ffffff70;stroke-width:4}#tick{stroke:#f4f1ea80;stroke-width:1.5}#rpm{stroke:#fff;stroke-width:5;stroke-dasharray:0 1000}
 #read{position:absolute;left:0;right:0;bottom:calc(var(--b)*.7 + 7px);display:flex;align-items:baseline;justify-content:center;line-height:1}#kmh{text-shadow:0 0 3px #000c,0 1px 8px #000a;font-size:32px;font-weight:700;line-height:.86;letter-spacing:-.03em;font-variant-numeric:tabular-nums}#unit{font-size:12px;width:44px;padding-left:5px}#gear{width:44px;padding-right:9px;text-align:right;font-size:17px;font-weight:700}
 #ver{opacity:.6;font-size:12px;margin:0;text-align:center}
 #mapbox{position:absolute;left:calc(var(--l) + 22px);top:calc(var(--t) + 18px)}#map{width:104px;height:104px;border-radius:50%;display:block;box-shadow:0 6px 18px #0007}#street{position:absolute;left:124px;top:6px;font-size:14px;font-weight:700;width:130px;line-height:1.15}
@@ -61,14 +61,15 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-he
   <div id="stick" aria-hidden="true"><div id="knob"></div></div>
   <div class="btn" id="b-gas">A</div><div class="btn" id="b-brake">B</div>
 </div>
+<div id="benchbox"></div>
 <div id="menu">
   <button class="hero" aria-pressed="false"><svg viewBox="0 0 176 40" aria-label="Husqvarna"><g fill="none" stroke="#f4f1ea" stroke-width="3"><path d="M7 11Q22 3 37 11V23Q35 33 22 38Q9 33 7 23Z"/><path d="M15 15V28M29 15V28M15 21.5H29" stroke-width="3.6"/></g><path d="M13 6L16 0L19 4.6L22 -1L25 4.6L28 0L31 6Q22 2.600 13 6Z" fill="#f4f1ea"/><text x="47" y="27" fill="#f4f1ea" font-family="Familjen Grotesk,sans-serif" font-weight="700" font-size="24" letter-spacing="-.4">Husqvarna</text></svg><b>Marky</b><span>Husqvarna Svartpilen 401</span><small>373 cm³ · 44 KM · do 182 km/h</small></button>
   <button class="hero red" aria-pressed="false"><svg viewBox="0 0 135 40" aria-label="Ducati"><g transform="translate(3)"><path d="M92 4Q112 -1 131 4Q131 27 112 39Q92 27 92 4Z" fill="#e3121b"/><path d="M95.500 10Q111 13.500 109 34Q113 36 114.500 34.500Q117.500 14 128 7.500Q111 3.500 95.500 10Z" fill="#fff"/></g><text x="0" y="29" fill="#f4f1ea" font-family="Familjen Grotesk,sans-serif" font-weight="700" font-size="25" letter-spacing=".6">DUCATI</text></svg><b>Amber</b><span>Ducati Panigale V4</span><small>1103 cm³ · 215 KM · do 280 km/h</small></button>
   <button id="go">Jedź</button>
   <div id="set">
     <div id="times" role="group" aria-label="Pora dnia"></div>
-    <div class="row"><button id="quality"></button><button id="snd"></button><button id="hap"></button><button id="fs"></button><button id="road">Wróć na drogę</button><button id="swap">Zmień postać</button></div>
-    <p id="ver">Wersja 34<span id="fps"></span></p>
+    <div class="row"><button id="quality"></button><button id="snd"></button><button id="hap"></button><button id="fs"></button><button id="road">Wróć na drogę</button><button id="bench">Test płynności</button><button id="swap">Zmień postać</button></div>
+    <p id="ver">Wersja 35<span id="fps"></span></p>
   </div>
 </div>
 <div id="load"><p id="loadtxt">Wczytuję</p><div id="track"><div id="bar"></div></div></div>
