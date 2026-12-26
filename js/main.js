@@ -105,7 +105,7 @@ async function boot() {
     const m = new THREE.Mesh(g, Mt.puffMaterial()); m.frustumCulled = false; m.renderOrder = 5; Object.assign(m.userData, { noShadow: 1, noRefl: 1 }); scene.add(m); const ps = Array.from({ length: N }, () => ({ l: 0 })); let n = 0;
     const S = 520, sb = new THREE.BufferGeometry(), sp = new Float32Array(S * 12), sa = new Float32Array(S * 4), ss_ = new Float32Array(S * 4), ix = []; for (let i = 0; i < S; i++) { ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); ss_.set([-1, 1, 1, -1], i * 4); } sb.setIndex(ix); sb.setAttribute('position', new THREE.BufferAttribute(sp, 3)); sb.setAttribute('aA', new THREE.BufferAttribute(sa, 1)); sb.setAttribute('aS', new THREE.BufferAttribute(ss_, 1));
     const sk = new THREE.Mesh(sb, Mt.skidMaterial()); sk.frustumCulled = false; sk.renderOrder = 1.5; Object.assign(sk.userData, { noShadow: 1, noRefl: 1 }); scene.add(sk); let si = 0, last = null;
-    const TN = 64, TL = .55, tr = [], tp = new Float32Array(TN * 12), ta = new Float32Array(TN * 8), tg = new THREE.BufferGeometry(), ti = []; for (let c = 0; c < 2; c++) for (let q = 0; q < TN - 1; q++) { const i = c * TN + q; ti.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); } tg.setIndex(ti); tg.setAttribute('position', new THREE.BufferAttribute(tp, 3)); tg.setAttribute('aS', new THREE.BufferAttribute(ta, 2)); const tm = new THREE.Mesh(tg, Mt.trailMaterial()); tm.frustumCulled = false; tm.renderOrder = 6; tm.userData.noShadow = 1; scene.add(tm);
+    const TN = 64, tr = [], tp = new Float32Array(TN * 12), ta = new Float32Array(TN * 8), tg = new THREE.BufferGeometry(), ti = []; for (let c = 0; c < 2; c++) for (let q = 0; q < TN - 1; q++) { const i = c * TN + q; ti.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); } tg.setIndex(ti); tg.setAttribute('position', new THREE.BufferAttribute(tp, 3)); tg.setAttribute('aS', new THREE.BufferAttribute(ta, 2)); const tm = new THREE.Mesh(tg, Mt.trailMaterial()); tm.frustumCulled = false; tm.renderOrder = 6; tm.userData.noShadow = 1; scene.add(tm);
     return {
       puff(x, y, z, vx, vy, vz, s, gr, a, life, fall = 0) { const p = ps[n++ % N]; Object.assign(p, { x, y, z, vx, vy, vz, s, gr, a, fall, l: life, L: life, rot: Math.random() * 6, rv: Math.random() - .5, k: Math.random() }); },
       skid(x, y, z, yaw, a) {
@@ -113,7 +113,7 @@ async function boot() {
         const i = si++ % S; sp.set([last[0], last[1], last[2], last[3], last[4], last[5], cur[3], cur[4], cur[5], cur[0], cur[1], cur[2]], i * 12); sa.set([last[6], last[6], a, a], i * 4); last = cur; sb.attributes.position.needsUpdate = sb.attributes.aA.needsUpdate = true;
       },
       // czerwona smuga za tylnym światłem: ostatnie położenia lampy, zawsze bokiem do kamery
-      trail(v, a, dt, eye) {
+      trail(v, a, dt, eye, TL) {
         for (const q of tr) q.t += dt; while (tr.length && tr[tr.length - 1].t > TL) tr.pop(); if (tr.length && Math.hypot(tr[0].x - v.x, tr[0].y - v.y, tr[0].z - v.z) > 6) tr.length = 0; if (a > .01 || tr.length) tr.unshift({ x: v.x, y: v.y, z: v.z, a, t: 0 }); if (tr.length > TN) tr.pop(); const n = tr.length; tm.visible = n > 2 && tr.some(q => q.a > .02); if (!tm.visible) return;
         // dwie wstęgi od końców lampy, dokładnie po torze, którym przejechała
         for (let c = 0; c < 2; c++) { let D = 0; for (let i = 0; i < n; i++) { const q = tr[i], u = tr[Math.max(0, i - 1)], w = tr[Math.min(n - 1, i + 1)], dx = u.x - w.x, dy = u.y - w.y, dz = u.z - w.z, dl = Math.hypot(dx, dz) || 1; if (i) D += Math.hypot(q.x - u.x, q.y - u.y, q.z - u.z); const E = Math.min(D, 2.5), o = (c ? 1 : -1) * (.050 + .025 * E), X = q.x + dz / dl * o, Y = q.y, Z = q.z - dx / dl * o, ex = eye.x - X, ey = eye.y - Y, ez = eye.z - Z; let sx = dy * ez - dz * ey, sy = dz * ex - dx * ez, sz = dx * ey - dy * ex; const l = Math.hypot(sx, sy, sz) || 1, k = 1 - q.t / TL, W = .060 * (.55 + .45 * k) / l, al = q.a * k ** 1.3; sx *= W; sy *= W; sz *= W; const b = c * TN + i; tp.set([X + sx, Y + sy, Z + sz, X - sx, Y - sy, Z - sz], b * 6); ta.set([-1, al, 1, al], b * 4); }
@@ -196,6 +196,7 @@ async function boot() {
     if (crash.wet && !crash.splash) { crash.splash = true; snd.hit(1.2, 900); hap.hit(260, 1); pipe.lens.splash(1); }
     if (crash.done || crash.real > 6 || press && !held && crash.real > .9) crash.out = (crash.out || 0) + real; if (crash.out) { fade = clamp((crash.out - (crash.done ? .35 : 0)) / .35, 0, 1); if (fade >= 1) { respawn(); fade = 1; } }
   }
+  const lite = () => { const q = phys.speed / phys.S.vmax; return clamp((q - .47) / .03, 0, 1) * (.22 + .78 * clamp((q - .5) / .48, 0, 1)); }; // smużenie świateł: od połowy prędkości maksymalnej, dalej coraz dłuższe
   function sim(real) {
     let dt = real; if (playing && crash.on) dt *= crash.pace(real);
     if (playing && crash.on) { readInput(); crashing(dt, real); }
@@ -224,7 +225,7 @@ async function boot() {
       const bump = Math.abs(phys.suspV); if (bump > .55 && phys.grounded && phys.landed < 1) hap.hit(24, clamp(bump * .5, .25, .8));
       hap.update(dt, Math.max(dr > .12 ? .16 + .42 * dr * clamp(vel / 12, .4, 1) : 0, phys.donut * .6, phys.burn > .3 ? .5 : 0, pR * spd * .7));
     }
-    if (playing) { bike.tailL.getWorldPosition(v4); fx.trail(v4, crash.on ? .8 : Math.max(clamp((vel - 9) / 20, 0, 1), dr * clamp(vel / 9, 0, 1) * .8, phys.donut * .7) * (.75 + .45 * phys.brk), dt, v3.set(...(chase.pos || [0, 2, 0]))); }
+    if (playing) { bike.tailL.getWorldPosition(v4); const li = lite(); fx.trail(v4, li > 0 ? .45 + .75 * li : 0, dt, v3.set(...(chase.pos || [0, 2, 0])), .16 + .44 * li); }
     pipe.lens.update(dt, playing ? vel : 0);
     fx.update(dt);
   }
@@ -240,7 +241,7 @@ async function boot() {
     const fy = started ? chase.yaw : 0, k = started ? 24 : 0; if (started) focus.set(phys.x + Math.sin(fy) * k, phys.y + 2, phys.z + Math.cos(fy) * k); else focus.set(stage3.S[0], 1, stage3.S[1]); renderer.info.reset();
     const fast = started ? clamp((phys.speed - 27.8) / 22.2, 0, 1) : 0; // 0 przy 100 km/h, 1 przy 180
     const more = started ? clamp((phys.speed - 50) / 27.8, 0, 1) : 0; // dalej rośnie aż do 280
-    pipe.render(cam, focus, { speed: (fast * (.75 + .60 * fast) + .30 * more) * (1 - .5 * phys.slide), rush: fast * (1 + .45 * more), near: chase.dist * .956 + .55, fade, vis: C.vis, sh: started ? 0 : 5 });
+    pipe.render(cam, focus, { speed: (fast * (.75 + .60 * fast) + .30 * more) * (1 - .5 * phys.slide), rush: fast * (1 + .45 * more), lite: started ? lite() : 0, near: chase.dist * .956 + .55, fade, vis: C.vis, sh: started ? 0 : 5 });
   }
   function hud(dt) {
     const rr = clamp(phys.rpm / (phys.S.top * 1.068), 0, 1); $('rpm').style.strokeDasharray = `${(rr * 100).toFixed(1)} 1000`; $('dash').classList.toggle('lim', phys.rpm > phys.S.up);
