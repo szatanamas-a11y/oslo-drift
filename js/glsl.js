@@ -172,7 +172,7 @@ vec4 wpos(){
     p.xyz+=jk(position,normal);
   #endif
   #ifdef SKIN
-    p=skinM()*p;
+    p=skinM()*p; p/=p.w; // suma wag po zaokrągleniu bywa różna od 1
   #endif
   #ifdef USE_INSTANCING
     p=instanceMatrix*p;

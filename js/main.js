@@ -1,3 +1,4 @@
+import { POSES } from './poses.js';
 import * as THREE from 'three';
 import { BikePhysics, SPEC, PANIGALE, ChaseCamera, wrapPi } from './physics.js';
 import { buildCity, Buf, NX, NZ, WATER, cyl, newWall, poly3, box } from './city.js';
@@ -65,20 +66,14 @@ async function boot() {
   // ekran wyboru: obie postaci stoją przy swoich maszynach na deptaku Karla Johana
   const stage3 = (() => {
     const e = C.edges.filter(q => q.row === 3).sort((a, b) => b.L - a.L)[0], yaw = Math.atan2(e.t[0], e.t[1]), F = [Math.sin(yaw), Math.cos(yaw)], R = [-F[1], F[0]], S = [e.A[0] + e.t[0] * e.L * .30, e.A[1] + e.t[1] * e.L * .30], put = (u, v) => [S[0] + R[0] * u + F[0] * v, S[1] + R[1] * u + F[1] * v];
-    const PZ = [{ // Marky przysiadł na siodle, jedna dłoń na baku, druga na udzie
-      ph: 0, at: [.20, -.30, Math.PI / 2], hip: [0, .835, -.035], rot: [-.20, -.08, .03, .30, -.12, -.02], nod: .02, tilt: .03, look: -.30, hands: [{ p: [.165, .955, .235], f: [-.35, -.42, 1], u: [.1, 1, .35], pole: [.9, -.5, -.7], free: 1 }, { p: [-.335, 1.005, -.045], f: [-.25, -.12, -1], u: [0, 1, 0], pole: [-.8, -.3, -.6] }],
-      legs: [{ p: [.185, .105, .26], pole: [.45, .2, 1], yaw: .34 }, { p: [.015, .105, .455], pole: [-.15, .5, 1], yaw: .06, tap: 1 }] },
-    { // Amber stoi bokiem do maszyny, opiera obie dłonie o bak i zadupek, patrzy przez ramię
-      ph: 2, at: [-.60, -.10, Math.PI / 2], hip: [.02, .900, -.02], rot: [.26, -.06, -.05, .20, -.16, .05], nod: -.10, tilt: -.05, look: -.85, hands: [{ p: [.335, .955, .50], f: [.25, -.10, 1], u: [0, 1, 0], pole: [.8, -.5, -.6] }, { p: [-.275, 1.030, .515], f: [-.15, -.10, 1], u: [0, 1, 0], pole: [-.8, -.5, -.6] }],
-      legs: [{ p: [.135, .105, -.07], pole: [.1, .1, 1], yaw: .20 }, { p: [-.150, .105, .19], pole: [-.15, .1, 1], yaw: -.12 }] }];
-    { const K = PZ[1], q = -.45, c = Math.cos(q), n = Math.sin(q), tr = v => [v[0] * c - v[2] * n, v[1], v[0] * n + v[2] * c]; K.at[2] += q; K.hands.forEach(h => { h.p = tr(h.p); h.f = tr(h.f); }); K.rot[4] -= q * .5; } // obrót całej postaci w trzy czwarte, dłonie zostają na motocyklu
-    const ps = RIDES.map((q, k) => { const s = k ? 1 : -1, c = Math.cos(.42), n = Math.sin(.42), p = new BikePhysics(W); p.S = q.spec; const d = [R[0] * s * c - F[0] * n, R[1] * s * c - F[1] * n]; p.reset(...put(s * 1.22, 0), Math.atan2(d[0], d[1])); p.lean = .10; p.delta = k ? -.16 : .20; p.show = PZ[k]; return p; });
-    return { ps, S, F, R, put, mid: 0, zoom: 0 };
+    const at = POSES.map((l, k) => (store.get('pose' + k, -1) + 1) % l.length); at.forEach((v, k) => store.set('pose' + k, v)); // przy każdym otwarciu następna poza
+    const ps = RIDES.map((q, k) => { const s = k ? 1 : -1, c = Math.cos(.42), n = Math.sin(.42), p = new BikePhysics(W); p.S = q.spec; const d = [R[0] * s * c - F[0] * n, R[1] * s * c - F[1] * n]; p.reset(...put(s * 1.22, 0), Math.atan2(d[0], d[1])); p.lean = .10; p.delta = k ? -.16 : .20; p.show = POSES[k][at[k]]; return p; });
+    return { ps, S, F, R, put, mid: 0, pose(k, i = at[k] + 1) { at[k] = i % POSES[k].length; ps[k].show = POSES[k][at[k]]; store.set('pose' + k, at[k]); fade = .75; } };
   })();
   function choose(i) { ride = (i + RIDES.length) % RIDES.length; const R = RIDES[ride]; bike = R.bike; phys.S = R.spec; phys.gear = 0; snd.v4 = R.v4; store.set('ride', ride); document.querySelectorAll('.hero').forEach((h, k) => h.setAttribute('aria-pressed', k === ride)); cast(); }
   const sunNow = () => { const s = TIMES[time].sun, F = stage3.F, R = stage3.R; if (started) G.uSunDir.value.set(...s).normalize(); else G.uSunDir.value.set(-F[0] - R[0] * .75, .85, -F[1] - R[1] * .75).normalize(); }; // na ekranie wyboru słońce świeci zza kamery
   const cast = () => { sunNow(); RIDES.forEach((q, k) => q.bike.root.visible = !started || k === ride); };
-  document.querySelectorAll('.hero').forEach((h, k) => h.onclick = () => { choose(k); hap?.hit(14, .4); });
+  document.querySelectorAll('.hero').forEach((h, k) => h.onclick = () => { if (k === ride) stage3.pose(k); else choose(k); hap?.hit(14, .4); });
   function buildTrees() {
     const g = new Buf({ position: 3, normal: 3, uv: 2, aR: 1 }); let s = 5; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < 74; i++) { const a = R() * 6.283, u = R() * 2 - 1, r = Math.cbrt(R()) * .95, q = Math.sqrt(1 - u * u), n = new THREE.Vector3(Math.cos(a) * q, u, Math.sin(a) * q), c = new THREE.Vector3(n.x * r * 1.75, 4.7 + n.y * r * 2.15, n.z * r * 1.75), z = .75 + R() * .45, ax = new THREE.Vector3(R() - .5, R() - .5, R() - .5).normalize(), bx = new THREE.Vector3().crossVectors(ax, new THREE.Vector3(R() - .5, R() + .2, R() - .5)).normalize(); const N = n.clone().multiplyScalar(.85).add(new THREE.Vector3(0, .3, 0)).normalize(), P = (x, y) => { const p = c.clone().addScaledVector(ax, x * z).addScaledVector(bx, y * z); return { position: [p.x, p.y, p.z], normal: [N.x, N.y, N.z], uv: [x * .5 + .5, y * .5 + .5], aR: .35 + .65 * r }; }; const k = g.v(P(-1, -1)); g.v(P(1, -1)); g.v(P(1, 1)); g.v(P(-1, 1)); g.quad(k, k + 1, k + 2, k + 3); }
@@ -192,6 +187,7 @@ async function boot() {
       if (phys.cue !== cue) { cue = phys.cue; hap.hit(35, .8); chase.shake = Math.max(chase.shake, .28); }
     }
     traffic.update(dt, phys); if (started) bike.update(phys, dt, t); else RIDES.forEach((q, k) => q.bike.update(stage3.ps[k], dt, t));
+    if (!started) fade = Math.max(0, fade - dt * 2.6);
     if (playing || !started) chase.update(dt, phys, W);
     // ślady, dym, mgiełka wodna spod koła
     bike.root.updateMatrixWorld(true); bike.contact.getWorldPosition(v3); const wet = G.uWet.value, vel = phys.speed, road = phys.grounded && phys.y < .08 && playing, sF = Math.sin(phys.yaw), cF = Math.cos(phys.yaw), pR = road ? Mt.puddleAt(v3.x, v3.z) : 0, pF = road ? Mt.puddleAt(v3.x + sF * 1.36, v3.z + cF * 1.36) : 0, dr = phys.grounded ? Math.max(phys.slide, phys.skid * clamp(vel / 7, 0, 1)) : 0; fx.skid(v3.x, W.height(v3.x, v3.z, phys.y), v3.z, phys.yaw, dr > .15 ? dr * .75 : 0);
@@ -220,7 +216,7 @@ async function boot() {
     const fy = started ? chase.yaw : 0, k = started ? 24 : 0; if (started) focus.set(phys.x + Math.sin(fy) * k, phys.y + 2, phys.z + Math.cos(fy) * k); else focus.set(stage3.S[0], 1, stage3.S[1]); renderer.info.reset();
     const fast = started ? clamp((phys.speed - 27.8) / 22.2, 0, 1) : 0; // 0 przy 100 km/h, 1 przy 180
     const more = started ? clamp((phys.speed - 50) / 27.8, 0, 1) : 0; // dalej rośnie aż do 280
-    pipe.render(cam, focus, { speed: (fast * (.55 + .5 * fast) + .22 * more) * (1 - .5 * phys.slide), rush: fast * (1 + .45 * more), near: chase.dist * .956 + .55, fade, vis: C.vis });
+    pipe.render(cam, focus, { speed: (fast * (.55 + .5 * fast) + .22 * more) * (1 - .5 * phys.slide), rush: fast * (1 + .45 * more), near: chase.dist * .956 + .55, fade, vis: C.vis, sh: started ? 0 : 5 });
   }
   function hud(dt) {
     const rr = clamp(phys.rpm / (phys.S.top * 1.068), 0, 1); $('rpm').style.strokeDasharray = `${(rr * 100).toFixed(1)} 1000`; $('dash').classList.toggle('lim', phys.rpm > phys.S.up);
@@ -240,7 +236,7 @@ async function boot() {
   const h = window.claude?.hot; h?.snapshot?.(() => ({ x: phys.x, z: phys.z, yaw: phys.yaw, started })); h?.ready?.(d => { if (d && d.started) { phys.reset(d.x, d.z, d.yaw); chase.reset(); started = true; pause(); $('go').textContent = 'Jedź dalej'; } });
   document.body.className = 'menu'; requestAnimationFrame(frame);
   window.__back = () => { if (!playing) return false; pause(); return true; };
-  window.__game = { hap, get bike() { return bike; }, choose, RIDES, phys, chase, inp, keys, C, G, pipe, cam, traffic, renderer, TIMES, setTime, play, step(n, d = 1 / 60) { for (let i = 0; i < n; i++) { t += d; sim(d); } }, draw: () => { draw(1 / 60); hud(1); }, setTier: k => { tier = k; auto = k; pipe.setTier(k); }, get tier() { return tier; }, setCam: (p, l, f = 45) => { cam.position.set(...p); cam.up.set(0, 1, 0); cam.lookAt(...l); cam.fov = f; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); focus.set(...l); renderer.info.reset(); pipe.render(cam, focus, { speed: 0, fade: 0 }); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
+  window.__game = { stage3, hap, get bike() { return bike; }, choose, RIDES, phys, chase, inp, keys, C, G, pipe, cam, traffic, renderer, TIMES, setTime, play, step(n, d = 1 / 60) { for (let i = 0; i < n; i++) { t += d; sim(d); } }, draw: () => { draw(1 / 60); hud(1); }, setTier: k => { tier = k; auto = k; pipe.setTier(k); }, get tier() { return tier; }, setCam: (p, l, f = 45) => { cam.position.set(...p); cam.up.set(0, 1, 0); cam.lookAt(...l); cam.fov = f; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); focus.set(...l); renderer.info.reset(); pipe.render(cam, focus, { speed: 0, fade: 0, sh: started ? 0 : 5 }); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }
 function fail(m) { document.body.className = 'load'; $('loadtxt').textContent = m; $('bar').parentElement.style.display = 'none'; }
 addEventListener('error', e => { if (document.body.className === 'load') fail('Gra nie wystartowała: ' + e.message); });

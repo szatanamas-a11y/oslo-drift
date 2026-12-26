@@ -89,7 +89,7 @@ export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl
     AO(b, -.1); const hm = mesh(b.geo(), head); if (LK && LK.photo) { hm.visible = false; head.position.set(0, .443, .008); head.scale.setScalar(1); } }
 
   // ---- ręce ----
-  const PH = LK && LK.photo ? RD5.j : null, uA = PH ? .258 : .285, lA = PH ? .245 : .262, uL = PH ? .398 : .425, lL = PH ? .407 : .425, limbs = [];
+  const PH = LK && LK.photo ? RD5.j : null, DJ = (a, b, y) => len(a[0] - b[0], a[1] - (y || b[1]), a[2] - b[2]), uA = PH ? DJ(PH.sh, PH.el) : .285, lA = PH ? DJ(PH.el, PH.wr) : .262, uL = PH ? DJ(PH.hip, PH.knee) : .425, lL = PH ? DJ(PH.knee, PH.ankle, .105) : .425, limbs = [];
   const JS = PH ? [PH.sh[0], PH.sh[1] - 1.057, PH.sh[2] + .008] : +girl > 1 ? [.152, .326, -.014] : girl ? [.150, .352, -.014] : [.202, .352, -.014], JH = PH ? [PH.hip[0], -.032, .0] : +girl > 1 ? [.092, -.032, .006] : girl ? [.088, -.032, .008] : [.096, -.032, .010]; // stawy: bark w klatce, biodro w miednicy
   for (const s of [1, -1]) {
     // dłoń w układzie kierownicy: palce owinięte wokół manetki
@@ -263,13 +263,13 @@ export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl
       vz.set(s, -.02, 0).normalize(); vy.set(0, 1, 0).addScaledVector(vz, -vz.y).normalize(); vx.crossVectors(vy, vz); basis.makeBasis(vx, vy, vz); l.hand.position.copy(w); l.hand.quaternion.setFromRotationMatrix(basis); }
     if (skin) pose((m, i) => uB[i].multiplyMatrices(m, skin.inv[i]));
   }
-  const tail = PH && (() => { const N = 4, L = .080, P = Array.from({ length: N }, () => new V3()), O = P.map(() => new V3()), B0 = [[0, 0, 0], [0, -.080, -.055], [0, -.160, -.072], [0, -.240, -.077]], H = new THREE.Matrix4(), CI = new THREE.Matrix4(), CM = new THREE.Matrix4(), g = new THREE.Object3D(), a = new V3(), w = new V3(), fw = new V3(); let init = 0;
+  const tail = PH && (() => { const N = 4, L = .080, P = Array.from({ length: N }, () => new V3()), O = P.map(() => new V3()), B0 = RD5.pb, H = new THREE.Matrix4(), CI = new THREE.Matrix4(), CM = new THREE.Matrix4(), g = new THREE.Object3D(), a = new V3(), w = new V3(), fw = new V3(); let init = 0;
     const root = v => v.set(RD5.ph[0], RD5.ph[1] - 1.5, RD5.ph[2]);
     return { bind: out => { for (let i = 0; i < 3; i++) { const q = k => new V3(RD5.ph[0] + B0[k][0], RD5.ph[1] + B0[k][1], RD5.ph[2] + B0[k][2]); orient(g, q(i), q(i + 1), fw.set(0, 0, 1)); g.updateMatrix(); out(13 + i, g.matrix); } },
       step: (p, dt, t, out) => { CM.multiplyMatrices(hipG.matrix, chest.matrix); H.multiplyMatrices(CM, head.matrix); CI.copy(CM).invert(); root(a).applyMatrix4(H); const sp = p.speed || 0, bt = p.beta || 0, fresh = !init || a.distanceTo(P[0]) > .5; if (fresh) { init = 1; P.forEach((v, i) => { v.copy(a); v.y -= i * L; v.z -= i * .02; O[i].copy(v); }); }
         const n = fresh ? 60 : mx(1, Math.ceil(dt / .009)), h = (fresh ? .5 : dt) / n, k = 1.2 + sp * .11; for (let u = 0; u < n; u++) { const tt = t + u * h; P[0].copy(a);
           for (let i = 1; i < N; i++) { const v = P[i], o = O[i]; w.copy(v).sub(o).multiplyScalar(Math.exp(-3 * h)).clampLength(0, .04); o.copy(v); v.add(w); const gs = Math.sin(tt * (3 + sp * .5) - i) * mn(1, sp / 16) * (2 + sp * .09); w.set(-9.8 * Math.sin(p.lean || 0) + k * (Math.sin(bt) * sp - w.x / h) * .5 + gs, -9.8 * Math.cos(p.lean || 0) + k * (.09 * sp - w.y / h) * .45 + gs * .5, k * (-Math.cos(bt) * sp * .55 - w.z / h) * .5).clampLength(0, 220); v.addScaledVector(w, h * h); }
-          for (let r = 0; r < 4; r++) for (let i = 1; i < N; i++) { w.subVectors(P[i], P[i - 1]).setLength(L); P[i].copy(P[i - 1]).add(w); w.copy(P[i]).applyMatrix4(CI); if (w.y > -.05 && w.y < .46 && w.z > -.150 && abs(w.x) < .18) { w.z = -.150; P[i].copy(w.applyMatrix4(CM)); O[i].lerp(P[i], .3); } } }
+          for (let r = 0; r < 4; r++) for (let i = 1; i < N; i++) { w.subVectors(P[i], P[i - 1]).setLength(L); P[i].copy(P[i - 1]).add(w); w.copy(P[i]).applyMatrix4(CI); const zb = -.150 + .062 * mx(0, mn(1, (w.y - .36) / .15)); if (w.y > -.05 && w.y < .56 && w.z > zb && abs(w.x) < .18) { w.z += (zb - w.z) * .6; w.applyMatrix4(CM).sub(P[i]); P[i].add(w); O[i].add(w); } } }
         fw.set(0, .15, 1).transformDirection(H); for (let i = 0; i < 3; i++) { orient(g, P[i], P[i + 1], fw); g.updateMatrix(); out(13 + i, g.matrix); } } }; })();
   let now = [{ speed: 0 }, .016, 0];
   const PM = Array.from({ length: BONES }, () => new THREE.Matrix4()), uB = flesh.uB ? flesh.uB.value : Array.from({ length: BONES }, () => new THREE.Matrix4()); let skin = null;

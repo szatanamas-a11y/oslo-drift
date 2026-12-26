@@ -465,15 +465,16 @@ export function paintMaterial(defines = {}) {
         else if(k==6) s.emi=vC*vM.z*(.25+uLamp);
         #ifdef PHOTO
         else if(k==20){ // faktura zdjęta z planszy: przód, tył i bok mieszane według kierunku powierzchni
-          vec2 a=1./vec2(3072.,2048.); vec3 c=mix(mix(texture(tPh,vT.yw*a).rgb,texture(tPh,vT.xw*a).rgb,vTm.x),texture(tPh,vT.zw*a).rgb,vTm.y);
+          vec3 c=texture(tPh,vT.xw/2048.).rgb;
           float l=dot(c,vec3(.3,.6,.1)),hh=sqrt(l)*.0035; vec3 dpx=dFdx(vW),dpy=dFdy(vW),r1=cross(dpy,N),r2=cross(N,dpx); float dt=dot(dpx,r1); vec3 gr=sign(dt)*(dFdx(hh)*r1+dFdy(hh)*r2); gr=clamp(gr/max(abs(dt),1e-9),vec3(-20.),vec3(20.)); float gl=length(gr); N=normalize(N-gr*min(1.,.45/max(gl,1e-4))*near*smoothstep(.2,.35,vTm.z)*smoothstep(.05,.25,dot(N,V)));
+          { float rd=smoothstep(1.7,2.4,c.r/max(c.g,.01)),lea=max(rd,smoothstep(.10,.03,c.r))*step(vL.y,1.5); float fw=max(fwidth(vL.x)+fwidth(vL.z),fwidth(vL.y)),g1=smoothstep(.0060,.0016,fw),up=step(1.04,vL.y)+step(vL.y,.42); vec3 q=mat3(.62,.55,-.56,-.73,.66,-.16,.28,.51,.81)*vL*(up>.5?430.:900.); vec3 b=vec3(tnoise(q.yz),tnoise(q.xz),tnoise(q.xy))-.5; N=normalize(N+b*(up>.5?.06:.03)*g1*near*lea); float m=tnoise(vL.xy*13.+vL.z*9.); c*=1.+.12*(m-.5)*lea; } // ziarno skóry i splot tkaniny
           float knit=0.; if(vL.y>.30&&vL.y<.86){ // kabaretki: siatka w romby owinięta wokół osi nogi (pozycja spoczynkowa), od nogawki do cholewki
-            float y=vL.y,cx=mix(mix(.108,.1235,smoothstep(.517,.433,y)),.130,smoothstep(.433,.35,y)),cz=mix(mix(.007,-.004,smoothstep(.683,.517,y)),-.032,smoothstep(.517,.40,y));
+            float y=vL.y,cx=mix(mix(.105,.114,smoothstep(.517,.443,y)),.128,smoothstep(.443,.36,y)),cz=mix(mix(.007,-.006,smoothstep(.683,.517,y)),-.038,smoothstep(.517,.39,y));
             vec2 o=vec2(abs(vL.x)-cx,vL.z-cz); float an=atan(o.x,o.y)*18./6.2831853,vv=y*35.; vec2 g=vec2(an+vv,an-vv),d=abs(fract(g)-.5);
             vec3 lx=dFdx(vL),ly=dFdy(vL); float sx=sign(vL.x); vec2 ax=vec2(dot(vec2(o.y*sx,-o.x),lx.xz),dot(vec2(o.y*sx,-o.x),ly.xz))/max(dot(o,o),1e-5)*18./6.2831853,vy=vec2(lx.y,ly.y)*35.;
             vec2 fw=vec2(length(ax+vy),length(ax-vy)),w=vec2(.056)+.05*pow(vec2(1.)-min(d*2.,1.),vec2(3.)); vec2 e=max(fw*.75,vec2(.012)),l2=smoothstep(w+e,w-e,vec2(.5)-d)*min(vec2(1.),w*2./max(fw,1e-4)+step(fw,w*2.));
             float bare=smoothstep(.10,.18,c.r)*smoothstep(1.12,1.35,c.r/max(c.b,.01))*(1.-smoothstep(3.4,4.6,c.r/max(c.g,.01)));
-            knit=max(l2.x,l2.y)*bare; c=mix(c,vec3(.012,.011,.013),knit*.94); }
+            float st=min(length(lx)/max(length(dFdx(vW)),1e-6),length(ly)/max(length(dFdy(vW)),1e-6)); knit=max(l2.x,l2.y)*bare*smoothstep(.22,.50,st); c=mix(c,vec3(.012,.011,.013),knit*.94); }
           s.alb=min(c,vec3(1.))*.80; s.rough=clamp(mix(vTm.z,.75,knit),.18,1.); s.ao=clamp(vTm.w,.2,1.); s.spec=1.; s.metal=0.; }
         #endif
         else if(k==0){ s.rough*=.85+.3*tnoise(vL.xy*50.+vL.z*40.); }

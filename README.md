@@ -52,6 +52,10 @@ Najczęściej ruszane:
 
 ### Jak powstaje postać 5
 
+`python3 tools/build6.py` (`numpy scipy pillow trimesh`) czyta `ref/amber.glb` (model 3D zrobiony z planszy, kask zamiast twarzy) i zapisuje `js/rd5.js`: skala, 16 kości, wagi, poprawki faktury (pasek, nogawka, gwiazda), trzepotanie kurtki. **To jest obecny model Amber.** Kabaretki rysuje shader (`k==20` w `materials.js`), dłonie rysuje `rider.js`. Pozy ekranu startowego: `js/poses.js`.
+
+Starsza droga, model składany z płaskich plansz (zachowana dla porównania):
+
 `python3 tools/build5.py` (ok. 10 s; `numpy scipy scikit-image pillow fast-simplification`) czyta plansze z `ref/` i zapisuje `js/rd5.js`:
 
 1. `tools/prof.py` wycina sylwetki z widoków przód, bok, tył,

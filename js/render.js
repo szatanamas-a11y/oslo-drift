@@ -118,7 +118,7 @@ export class Pipeline {
     const r = this.r, q = TIERS[this.tier]; r.autoClear = false;
     this.lod(null, 0);
     if (this.dirtyFar) { this.shadow(this.farRT, 432, 10, 250, 610, G.uShFarM.value, m => m.userData.static); this.dirtyFar = false; }
-    this.shadow(this.nearRT, focus.x, focus.y, focus.z, 44, G.uShNearM.value, () => true);
+    this.shadow(this.nearRT, focus.x, focus.y, focus.z, o.sh || 44, G.uShNearM.value, () => true);
     o.vis?.update(cam); const off = o.vis ? o.vis.groups.filter(g => g.mesh.visible && !g.mesh.userData.vis) : []; for (const g of off) g.mesh.visible = false; // zasłonięte: poza odbiciem i obrazem, ale cień dalej rzucają
     if (this.fr++ % q.ev === 0) this.reflect(cam);
     this.lod(cam.position, 34);
