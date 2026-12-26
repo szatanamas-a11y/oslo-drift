@@ -133,7 +133,7 @@ const ROOF = [[ST.tile, hex('#7a3b2a')], [ST.tile, hex('#3b3a3e')], [ST.metal, h
 const CAR = ['#d9dbdd', '#1c1f24', '#5e646c', '#7a1f1c', '#274a6b', '#c9c4b8', '#2f4a3c'].map(hex);
 
 export function buildCity() {
-  const C = { polys: [], slabs: [], lamps: [], trees: [], parked: [], chunks: new Map(), signs: new Buf(SIGN), surf: new Buf(SURF), marks: new Buf(SURF), glow: [], places: [], bulbs: [], posts: newWall() };
+  const C = { polys: [], slabs: [], lamps: [], trees: [], parked: [], chunks: new Map(), signs: new Buf(SIGN), surf: new Buf(SURF), marks: new Buf(SURF), glow: [], places: [], bulbs: [], posts: newWall(), fac: [], insetPoly };
   const node = (i, j) => [
     i * DX + 13 * Math.sin(j * .9 + i * .45) + 7 * Math.sin(j * 1.7),
     j * DZ + 15 * Math.sin(i * .72 + .6) + 8 * Math.sin(i * 1.5 + j * .8),
@@ -211,15 +211,14 @@ export function buildCity() {
         poly3(D, [lift(add(a, n, .1), 3.58), lift(add(c, n, .1), 3.58), lift(add(c, n, 1.4), 2.73), lift(add(a, n, 1.4), 2.73)], { col: col.map(x => x * .5), up: -1, par: [0, .95, 0, 0] });
       }
     }
-    if (!tri && !modern && R() < .45) {
-      const bays = Math.max(1, Math.round(L / f.bay)), bw = L / bays, k = R() * bays | 0;
-      for (let fl = 1; fl < f.floors; fl++) {
-        const p = add(add(fa, t, (k + .5) * bw), n, .5), y = y0 + f.gf + f.fh * fl + .2;
-        box(D, [p[0], y, p[1]], t, [1.1, .09, .5], { col: cc });
-        for (const s of [-1, 1]) box(D, [p[0] + t[0] * s * 1.05, y + .55, p[1] + t[1] * s * 1.05], t, [.03, .5, .48], { col: [.02, .02, .022], par: [.5, .5, 0, 0] });
-        const q = add(p, n, .47); for (let r = -4; r <= 4; r++) box(D, [q[0] + t[0] * r * .26, y + .52, q[1] + t[1] * r * .26], t, [.018, .5, .018], { col: [.02, .02, .022], par: [.5, .5, 0, 0], nobot: true });
-        box(D, [q[0], y + 1.03, q[1]], t, [1.1, .03, .03], { col: [.02, .02, .022], par: [.5, .5, 0, 0] });
-      }
+    const F = { fa, fb, n, t, L, f, seed: seed_, h, y0, shop, tri: !!tri, modern, cc, top, balk: -1 }; C.fac.push(F);
+    if (!tri && !modern && R() < .45) F.balk = R() * Math.max(1, Math.round(L / f.bay)) | 0;
+    // wykusz: wysunięty słup okien przez kilka pięter
+    if (!tri && f.sty === ST.plaster && F.balk < 0 && L > 11 && hash(seed_ + 5) < .42) {
+      const bays = Math.max(1, Math.round(L / f.bay)), bw = L / bays, k = 1 + Math.floor(hash(seed_ + 9) * (bays - 2)), c = add(fa, t, (k + .5) * bw), ya = y0 + f.gf + .15, yb = y0 + f.gf + f.fh * (f.floors - 1) + .1, w = .98, dz = .72, O = { ...o, bay: w * 2 };
+      const a0 = add(c, t, -w), a1 = add(c, t, w), b0 = add(a0, n, dz), b1 = add(a1, n, dz), sd = { ...bl, col: f.col };
+      wall(b, b0, b1, ya, yb, O); wall(b, b1, a1, ya, yb, sd); wall(b, a0, b0, ya, yb, sd); F.erk = k;
+      const m = add(c, n, dz / 2); box(b, [m[0], yb + .1, m[1]], t, [w + .1, .1, dz / 2 + .1], { col: cc }); box(b, [m[0], ya - .1, m[1]], t, [w + .08, .1, dz / 2 + .08], { col: cc }); const m2 = add(c, n, dz * .3); box(b, [m2[0], ya - .35, m2[1]], t, [w * .7, .16, dz * .3], { col: cc });
     }
     return h;
   }

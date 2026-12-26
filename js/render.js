@@ -130,7 +130,7 @@ export class Pipeline {
   lod(p, d, k = 2) { if (!this.rl) { this.rl = []; this.scene.traverse(o => o.userData.rlod && this.rl.push(o)); } for (const o of this.rl) o.geometry = o.userData.rlod[k]; for (const o of this.lods || (this.lods = this.scene.children.filter(o => o.userData.lod))) { const s = o.boundingSphere; o.geometry = o.userData.lod[p && (!o.frustumCulled || !s || s.center.distanceTo(p) < s.radius + d) ? 0 : 1]; } }
   render(cam, focus, o) {
     const r = this.r, q = TIERS[this.tier]; r.autoClear = false;
-    this.lod(null, 0); cam.updateMatrixWorld(); this.trees?.update(cam, o.vis);
+    this.lod(null, 0); cam.updateMatrixWorld(); this.trees?.update(cam, o.vis); this.kit?.update(cam); this.crowd?.draw(cam, o.vis);
     if (this.dirtyFar) { this.shadow(this.farRT, 432, 10, 250, 610, G.uShFarM.value, m => m.userData.static); this.dirtyFar = false; }
     this.shadow(this.nearRT, focus.x, focus.y, focus.z, o.sh || 44, G.uShNearM.value, () => true);
     o.vis?.update(cam); const off = o.vis ? o.vis.groups.filter(g => g.mesh.visible && !g.mesh.userData.vis) : []; for (const g of off) g.mesh.visible = false; // zasłonięte: poza odbiciem i obrazem, ale cień dalej rzucają

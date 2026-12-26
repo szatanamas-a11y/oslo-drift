@@ -10,6 +10,9 @@ import { buildTraffic } from './traffic.js';
 import { Pipeline, TIERS } from './render.js';
 import { Vis } from './vis.js';
 import { Virt, Trees } from './virt.js';
+import { Facades } from './kit.js';
+import { Crowd } from './crowd.js';
+import { decals, decalTexture } from './decals.js';
 import { Sound } from './audio.js';
 import { Haptics } from './haptics.js';
 
@@ -54,6 +57,7 @@ async function boot() {
   { const B = [...C.chunks.values()]; virt.add(B.map(b => b.geo()), cityM, { far: true }); virt.add(B.filter(b => b.detail).map(b => b.detail.geo()), cityM, { refl: false, px: .8 }); }
   virt.add([C.posts.geo()], cityM, { px: .22 }); virt.add([C.surf.geo()], surfM, { refl: false, shadow: false });
   { const m = Mt.surfaceMaterial(T); m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; virt.add([C.marks.geo()], m, { refl: false, shadow: false, order: 1 }); }
+  pipe.kit = new Facades(scene, Mt.cityMaterial(T, { KIT: 1 }), C.fac); virt.add([decals(C)], Mt.decalMaterial(decalTexture()), { refl: false, shadow: false, order: 1.2, px: 1 });
   const sigM = Mt.signalMaterial(); add(C.signals.geo(), sigM, { noShadow: 1 });
   add(C.signs.geo(), Mt.signMaterial(signTexture()), { noShadow: 1 });
   { const m = new THREE.InstancedMesh(new THREE.SphereGeometry(.26, 6, 4).scale(1, .32, 1), Mt.bulbMaterial(), C.bulbs.length), O = new THREE.Object3D(); C.bulbs.forEach((b, i) => { O.position.set(b[0], b[1], b[2]); O.updateMatrix(); m.setMatrixAt(i, O.matrix); }); m.computeBoundingSphere(); m.userData.noShadow = 1; scene.add(m); }
@@ -62,14 +66,14 @@ async function boot() {
 
   await step(.68, 'Skręcam Svartpilena 401'); const paint = Mt.paintMaterial(), bikeM = Mt.paintMaterial(); bikeM.side = THREE.DoubleSide; bikeM.uniforms.uKick.value = .35; paint.uniforms.uKick.value = .18; const skinM = Mt.paintMaterial({ RIDER: 1 }); skinM.side = THREE.DoubleSide; const make = (kind, fit) => { const ph = fit === 5 ? { NB: 16 } : {}, f = Mt.paintMaterial({ RIDER: 1, SKIN: 1, ...ph, ...(fit === 5 ? { PHOTO: 1 } : {}) }); f.uniforms.uFit.value = fit; const o = buildBike(bikeM, skinM, { mat: f, uB: f.uniforms.uB, depth: Mt.depthMaterial({ SKIN: 1, ...ph, ...(fit === 5 ? { PHOTO: 1 } : {}) }, f.uniforms.uB, f.uniforms.uWind) }, kind, fit || 1); o.root.visible = false; scene.add(o.root); return o; };
   const RIDES = [{ name: 'Husqvarna Svartpilen 401', top: 182, spec: SPEC, v4: 0, bike: make('svart', 0) }]; await step(.78, 'Skręcam Panigale V4'); RIDES.push({ name: 'Ducati Panigale V4', top: 280, spec: PANIGALE, v4: 1, bike: make('pani', 5) }); let ride = 0, bike = RIDES[0].bike;
-  const traffic = buildTraffic(C, paint, scene, 16), phys = new BikePhysics(W), chase = new ChaseCamera(), snd = new Sound(), fx = effects(); sigM.uniforms.uClock = C.clock; snd.on = store.get('sound', true);
+  const traffic = buildTraffic(C, paint, scene, 16), phys = new BikePhysics(W), chase = new ChaseCamera(), snd = new Sound(), fx = effects(), crowd = pipe.crowd = new Crowd(scene, C, mobile ? 130 : 180, { mat: Mt.crowdMaterial(), depth: Mt.crowdDepth() }); sigM.uniforms.uClock = C.clock; snd.on = store.get('sound', true);
 
   // ekran wyboru: obie postaci stoją przy swoich maszynach na deptaku Karla Johana
   const stage3 = (() => {
     const e = C.edges.filter(q => q.row === 3).sort((a, b) => b.L - a.L)[0], yaw = Math.atan2(e.t[0], e.t[1]), F = [Math.sin(yaw), Math.cos(yaw)], R = [-F[1], F[0]], S = [e.A[0] + e.t[0] * e.L * .30, e.A[1] + e.t[1] * e.L * .30], put = (u, v) => [S[0] + R[0] * u + F[0] * v, S[1] + R[1] * u + F[1] * v];
     const at = POSES.map((l, k) => (store.get('pose' + k, -1) + 1) % l.length); at.forEach((v, k) => store.set('pose' + k, v)); // przy każdym otwarciu następna poza
     const ps = RIDES.map((q, k) => { const s = k ? 1 : -1, c = Math.cos(.42), n = Math.sin(.42), p = new BikePhysics(W); p.S = q.spec; const d = [R[0] * s * c - F[0] * n, R[1] * s * c - F[1] * n]; p.reset(...put(s * 1.22, 0), Math.atan2(d[0], d[1])); p.lean = .10; p.delta = k ? -.16 : .20; p.show = POSES[k][at[k]]; return p; });
-    return { ps, S, F, R, put, mid: 0, pose(k, i = at[k] + 1) { at[k] = i % POSES[k].length; ps[k].show = POSES[k][at[k]]; store.set('pose' + k, at[k]); fade = .75; } };
+    return { yaw, ps, S, F, R, put, mid: 0, pose(k, i = at[k] + 1) { at[k] = i % POSES[k].length; ps[k].show = POSES[k][at[k]]; store.set('pose' + k, at[k]); fade = .75; } };
   })();
   function choose(i) { ride = (i + RIDES.length) % RIDES.length; const R = RIDES[ride]; bike = R.bike; phys.S = R.spec; phys.gear = 0; snd.v4 = R.v4; store.set('ride', ride); document.querySelectorAll('.hero').forEach((h, k) => h.setAttribute('aria-pressed', k === ride)); cast(); }
   const sunNow = () => { const s = TIMES[time].sun, F = stage3.F, R = stage3.R; if (started) G.uSunDir.value.set(...s).normalize(); else G.uSunDir.value.set(-F[0] - R[0] * .75, .85, -F[1] - R[1] * .75).normalize(); }; // na ekranie wyboru słońce świeci zza kamery
@@ -212,7 +216,7 @@ async function boot() {
       if (sink > 0) { sink -= dt; phys.vx *= Math.exp(-3 * dt); phys.vz *= Math.exp(-3 * dt); phys.y = Math.max(-3.2, phys.y); fade = clamp(1.4 - sink * 1.6, 0, 1); if (sink <= 0) { respawn(); } } else fade = Math.max(0, fade - dt * 2.2);
       if (phys.cue !== cue) { cue = phys.cue; hap.hit(35, .8); chase.shake = Math.max(chase.shake, .28); }
     }
-    traffic.update(dt, phys); if (crash.on) { if (playing) crash.show(dt, t); } else if (started) bike.update(phys, dt, t); else RIDES.forEach((q, k) => q.bike.update(stage3.ps[k], dt, t));
+    crowd.update(dt, started ? phys : { x: stage3.S[0], z: stage3.S[1], yaw: stage3.yaw, speed: 0 }, started && !crash?.on); traffic.update(dt, phys); if (crash.on) { if (playing) crash.show(dt, t); } else if (started) bike.update(phys, dt, t); else RIDES.forEach((q, k) => q.bike.update(stage3.ps[k], dt, t));
     if (!started) fade = Math.max(0, fade - dt * 2.6);
     if (crash.on) { if (playing) crash.camera(real, chase); } else if (playing || !started) chase.update(dt, phys, W);
     // ślady, dym, mgiełka wodna spod koła

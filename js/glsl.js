@@ -82,6 +82,11 @@ float caustic(vec2 p){
   c/=4.; c=1.17-pow(c,1.4); return pow(abs(c),8.);
 }
 
+// widoczność Smitha z korelacją wysokości; całkowany współczynnik odbicia otoczenia (Karis); połysk włókien (Charlie)
+float visS(float nl,float nv,float a){ float a2=a*a; return .5/(nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2)+1e-4); }
+vec2 envAB(float nv,float r){ vec4 q=r*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04); float k=min(q.x*q.x,exp2(-9.28*nv))*q.x+q.y; return vec2(-1.04,1.04)*k+q.zw; }
+float charlie(float nh,float r){ float i=1./max(r,.07),s=max(1.-nh*nh,.008); return (2.+i)*pow(s,i*.5)*.159; }
+float gCoat=0.,gSheen=0.; // dodatkowe warstwy materiału: bezbarwny lakier i meszek tkaniny
 struct Surf{ vec3 alb,n,emi; float rough,metal,ao,spec; };
 // Jedno wspólne oświetlenie: słońce + cień, niebo, latarnie z mapy, reflektor
 vec3 shade(Surf s,vec3 wp,vec3 gn,vec3 v,vec3 reflCol,float reflK,float kick){
@@ -96,7 +101,9 @@ vec3 shade(Surf s,vec3 wp,vec3 gn,vec3 v,vec3 reflCol,float reflK,float kick){
     float sh=sunShadow(wp,gn)*smoothstep(-.02,.12,dot(gn,uSunDir));
     vec3 h=normalize(v+uSunDir); float nh=max(dot(s.n,h),0.);
     vec3 F=fSchlick(f0,max(dot(v,h),0.));
-    col+=(dif/PI*(1.-F)+F*min(ggx(nh,a)*vis_(nl,nv,a),18.))*uSunCol*nl*sh*mix(1.,s.ao,.35);
+    col+=(dif/PI*(1.-F)+F*min(ggx(nh,a)*visS(nl,nv,a),18.))*uSunCol*nl*sh*mix(1.,s.ao,.35);
+    if(gCoat>0.){ float nhc=max(dot(gn,h),0.),nlc=max(dot(gn,uSunDir),0.),fc=(.04+.96*pow(1.-max(dot(v,h),0.),5.))*gCoat; col=col*(1.-fc)+fc*min(ggx(nhc,.0064)*visS(max(nlc,.02),max(dot(gn,v),.02),.0064),24.)*uSunCol*nlc*sh; }
+    if(gSheen>0.) col+=gSheen*(dif*.6+.012)*charlie(nh,.45)/(4.*(nl+nv-nl*nv)+.05)*uSunCol*nl*sh;
   }
   float ao=s.ao*vis;
   col+=dif*envDiff(s.n)*ao;
@@ -115,9 +122,11 @@ vec3 shade(Surf s,vec3 wp,vec3 gn,vec3 v,vec3 reflCol,float reflK,float kick){
   col+=dif*(uSunCol*max(uSunDir.y,0.)*.045*sunShadow(vec3(wp.x,.05,wp.z),vec3(0.,1.,0.))+lc*.10)*max(-s.n.y*.5+.5,0.)*s.ao;
   #endif
   vec3 r=reflect(-v,s.n);
-  vec3 F=f0+(max(vec3(gz),f0)-f0)*pow(1.-nv,5.);
+  vec2 AB=envAB(nv,s.rough); float gk=gz/max(1.-s.rough,.02); vec3 F=f0*AB.x+AB.y*min(s.spec,1.)*min(gk,1.); F*=1.+f0*(1./max(AB.x+AB.y,.2)-1.); // wielokrotne odbicia: szorstki metal nie ciemnieje
   vec3 env=envSpec(r,s.rough,vis)*mix(.35,1.,s.ao)*mix(vis,1.,.35)+lamp*.25;
   col+=F*mix(env,reflCol,reflK);
+  if(gCoat>0.){ float nc=max(dot(gn,v),.001),fc=(.04+.96*pow(1.-nc,5.))*gCoat; col=mix(col,(envSpec(reflect(-v,gn),.05,vis)*mix(vis,1.,.35)+lamp*.25)*mix(.35,1.,s.ao),fc); }
+  if(gSheen>0.) col+=gSheen*(dif*.8+.01)*pow(1.-nv,3.)*(envDiff(s.n)*ao+lamp*.5);
   // reflektor motocykla
   vec3 L=uHeadP-wp; float d2=dot(L,L); L*=inversesqrt(d2);
   float cone=dot(-L,uHeadD); float sp=smoothstep(.80,.985,cone);
@@ -160,10 +169,11 @@ mat4 skinM(){ return uB[int(aBi.x+.5)]*aBw.x+uB[int(aBi.y+.5)]*aBw.y+uB[int(aBi.
 in vec4 aJ; uniform vec4 uWind; // x siła wiatru 0..1, z faza powolnego oddechu, y i w: wychylenie całej poły i jej skręt na boki (sprężyny liczone w rider.js)
 // gruba skóra: kurtka nadyma się jako jedna sztywna skorupa, a poły biją jak na zawiasie: całe, ciężko, bez fałdek; wierzch i podszewka idą razem
 vec3 jk(vec3 q){ float w=uWind.x*(1.+.035*sin(uWind.z)),bk=smoothstep(.06,-.04,q.z),up=smoothstep(1.34,1.15,q.y); vec2 a=q.xz-vec2(0.,.03); a/=max(length(a),.03);
+  if(aJ.x+aJ.y+aJ.z<.02) return q.y>1.10&&q.y<1.195&&q.z<.06&&abs(q.x)<.18?-vec3(a.x,0.,a.y)*.016*smoothstep(1.10,1.15,q.y):vec3(0.); // tułów pod kurtką odrobinę cofnięty, żeby nie przebijał
   vec3 o=vec3(a.x,0.,a.y)*mix(.018,.046,bk)*up*aJ.x; o.y+=.050*bk*smoothstep(1.30,1.09,q.y)*aJ.x;
-  o+=vec3(clamp(q.x*14.,-1.,1.)*.030,.006,.030)*aJ.z; o=(o+vec3(0.,.004,-.005)*aJ.w)*w;
+  o+=vec3(clamp(q.x*14.,-1.,1.)*.055,.012,.012)*aJ.z*smoothstep(1.40,1.10,q.y); o=(o+vec3(0.,.004,-.005)*aJ.w)*w;
   float hg=smoothstep(1.33,1.07,q.y); hg*=hg; float sd=clamp(q.x*6.,-1.,1.),f=uWind.y+uWind.w*sd; // zawias na wysokości łopatek
-  o+=(vec3(a.x*.014,.012*bk+.004,a.y*mix(.010,.027,bk))*hg*aJ.x+vec3(sd*.030,.010,.022)*aJ.z)*f; return o; }
+  o+=(vec3(a.x*.024,.022*bk+.006,a.y*mix(.014,.046,bk))*hg*aJ.x+vec3(sd*.085,.020,-.030)*hg*aJ.z)*f; return o; }
 vec3 jkN(vec3 q,vec3 n){ if(aJ.x+aJ.z<.004) return n; vec3 t=normalize(cross(abs(n.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.),n)),b=cross(n,t),o=jk(q); float e=.012; return normalize(n-t*dot(n,jk(q+t*e)-o)/e-b*dot(n,jk(q+b*e)-o)/e); }
 #endif
 vec4 wpos(){

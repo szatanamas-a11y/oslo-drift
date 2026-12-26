@@ -57,7 +57,9 @@ const caps3 = (x, y, z, a, b, r) => { const dx = b[0] - a[0], dy = b[1] - a[1], 
 // siatka postaci z planszy: spakowane liczby całkowite z tools/build5.py
 let geo5 = null; function photoGeo() {
   if (geo5) return geo5; const raw = s => { const q = atob(s), a = new Uint8Array(q.length); for (let i = 0; i < a.length; i++) a[i] = q.charCodeAt(i); return a.buffer; }, g = geo5 = new THREE.BufferGeometry(), F = (a, k) => Float32Array.from(a, v => v * k), n = RD5.n, A = (k, a, c, nm = false) => g.setAttribute(k, new THREE.BufferAttribute(a, c, nm));
-  A('position', F(new Int16Array(raw(RD5.p)), 1 / 16000), 3); A('normal', F(new Int8Array(raw(RD5.nr)), 1 / 127), 3); A('aT', F(new Uint16Array(raw(RD5.t)), 1 / 8), 4); A('aTm', new Uint8Array(raw(RD5.m)), 4, true); A('aBi', F(new Uint8Array(raw(RD5.bi)), 1), 4); A('aBw', new Uint8Array(raw(RD5.bw)), 4, true); A('aJ', new Uint8Array(raw(RD5.jk)), 4, true); g.setIndex(new THREE.BufferAttribute(new Uint16Array(raw(RD5.f)), 1)); return g;
+  A('position', F(new Int16Array(raw(RD5.p)), 1 / 16000), 3); A('normal', F(new Int8Array(raw(RD5.nr)), 1 / 127), 3); A('aT', F(new Uint16Array(raw(RD5.t)), 1 / 8), 4); A('aTm', new Uint8Array(raw(RD5.m)), 4, true); A('aBi', F(new Uint8Array(raw(RD5.bi)), 1), 4); A('aBw', new Uint8Array(raw(RD5.bw)), 4, true); { // wierzchołki kurtki bez wagi dostają ją od najbliższego sąsiada, inaczej stoją w miejscu, gdy reszta się rusza
+    const J = new Uint8Array(raw(RD5.jk)), P = new Int16Array(raw(RD5.p)), n = P.length / 3, no = [], ok = []; for (let i = 0; i < n; i++) { const x = P[i * 3] / 16000, y = P[i * 3 + 1] / 16000, z = P[i * 3 + 2] / 16000; if (y < 1.08 || y > 1.24 || z > -.06 || Math.abs(x) > .16) continue; (J[i * 4] + J[i * 4 + 1] + J[i * 4 + 2] < 6 ? no : ok).push(i); }
+    for (const i of no) { let b = 1e9, k = -1; for (const o of ok) { const d = (P[i * 3] - P[o * 3]) ** 2 + (P[i * 3 + 1] - P[o * 3 + 1]) ** 2 + (P[i * 3 + 2] - P[o * 3 + 2]) ** 2; if (d < b) { b = d; k = o; } } if (b < 320 ** 2) for (let c = 0; c < 4; c++) J[i * 4 + c] = J[k * 4 + c]; } A('aJ', J, 4, true); } g.setIndex(new THREE.BufferAttribute(new Uint16Array(raw(RD5.f)), 1)); return g;
 }
 
 // lżejsza siatka: wierzchołki z jednej komórki schodzą w jeden punkt, zwinięte trójkąty wypadają, a reszta atrybutów jest wspólna
@@ -303,9 +305,9 @@ export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl
     // wiatr w rozpiętej kurtce: rośnie równo od ok. 30 km/h do ok. 245; gruba skóra, więc tylko powolny oddech
     const wind = flesh.mat.uniforms.uWind.value, blow = (v, dt, t) => { const k = cl((v - 8) / 60), goal = k * (1.3 - .3 * k); wind.x += (goal - wind.x) * Math.min(1, dt * 1.8); wind.z = (wind.z + dt * (1.2 + 1.6 * k)) % 6283.1853;
       // poły kurtki: ciężkie, sztywne sprężyny, które podmuchy co chwilę szarpią; z prędkością biją szybciej i dalej
-      const G = wind.gu ||= { t: 0, a: 0, b: 0, y: 0, w: 0, vy: 0, vw: 0 }, h = Math.min(dt, .05) / 4, om = 15 + 11 * k, A = Math.min(1, 1.5 * k) * (.75 + .35 * k);
-      G.t -= dt; if (G.t <= 0) { G.t = (.10 + .20 * Math.random()) * (1.35 - .5 * k); G.a = (G.a > 0 ? -1 : 1) * (.35 + .65 * Math.random()); G.b = (Math.random() * 2 - 1) * .8; }
-      for (let i = 0; i < 4; i++) { G.vy += ((G.a * A - G.y) * om * om - G.vy * .5 * om) * h; G.y += G.vy * h; G.vw += ((G.b * A - G.w) * om * om * .8 - G.vw * .5 * om) * h; G.w += G.vw * h; } wind.y = cl(G.y, -1, .6); wind.w = cl(G.w, -.6, .6); }, upd = (p, dt, t, Q) => { update(p, dt, t, Q); blow(Math.max(0, p.speed || 0), dt, t); }; rag.wind = blow;
+      const G = wind.gu ||= { t: 0, a: 0, b: 0, y: 0, w: 0, vy: 0, vw: 0 }, h = Math.min(dt, .05) / 4, om = 15 + 11 * k, A = Math.min(1, 1.9 * k) * (.85 + .4 * k);
+      G.t -= dt; if (G.t <= 0) { G.t = (.10 + .20 * Math.random()) * (1.35 - .5 * k); G.a = (G.a > 0 ? -1 : 1) * (.35 + .65 * Math.random()); G.b = (G.b > 0 ? -1 : 1) * (.3 + .7 * Math.random()); }
+      for (let i = 0; i < 4; i++) { G.vy += ((G.a * A - G.y) * om * om - G.vy * .5 * om) * h; G.y += G.vy * h; G.vw += ((G.b * A - G.w) * om * om * .8 - G.vw * .5 * om) * h; G.w += G.vw * h; } wind.y = cl(G.y, -.55, 1); wind.w = cl(G.w, -.9, .9); }, upd = (p, dt, t, Q) => { update(p, dt, t, Q); blow(Math.max(0, p.speed || 0), dt, t); }; rag.wind = blow;
     return { update: upd, micro, rag, parts: [hipG, ...limbs.flatMap(l => [...l.arm, l.hand]), fm] }; }
   skin = buildBody(bindM, g => g < 2 ? SU(g === 0 ? 1 : 0) : SU(1 + (g >> 1), outer(g & 1 ? -1 : 1)), .0100, girl);
   const fm = new THREE.Mesh(skin.buf.geo(), flesh.mat); if (flesh.depth) fm.userData.depthMat = flesh.depth; body.add(fm);

@@ -65,7 +65,7 @@ export function buildTraffic(C, paint, scene, nCars = 16) {
       if (left < 26) tgt = Math.min(tgt, 5.2);
       const f = [Math.sin(c.yaw), Math.cos(c.yaw)];
       const ahead = (x, z, m) => { const dx = x - c.x, dz = z - c.z, a = dx * f[0] + dz * f[1], b = Math.abs(dx * f[1] - dz * f[0]); if (a > 0 && a < m && b < 2.1) tgt = Math.min(tgt, Math.max(0, (a - 6.2) * .9)); };
-      ahead(bike.x, bike.z, 20); for (const o of cars) if (o !== c) { const dot = Math.sin(o.yaw) * f[0] + Math.cos(o.yaw) * f[1]; if (dot > .3 || i > cars.indexOf(o)) ahead(o.x, o.z, 15); } for (const t of tm) for (const m of t) ahead(m.position.x, m.position.z, 16);
+      ahead(bike.x, bike.z, 20); if (world.peds) for (const q of world.peds) if (Math.abs(q.x - c.x) < 18 && Math.abs(q.z - c.z) < 18) ahead(q.x, q.z, 15); for (const o of cars) if (o !== c) { const dot = Math.sin(o.yaw) * f[0] + Math.cos(o.yaw) * f[1]; if (dot > .3 || i > cars.indexOf(o)) ahead(o.x, o.z, 15); } for (const t of tm) for (const m of t) ahead(m.position.x, m.position.z, 16);
       c.wait = tgt < .4 ? (c.wait || 0) + dt : 0; if (c.wait > 6 && !c.held) tgt = 3;
       // światła: na czerwonym staje przed linią, na żółtym tylko, jeśli zdąży; auta za nim też czekają
       const off = C.sig?.get(key(c.b)); c.held = false; if (off !== undefined) { const ph = phase(clock.value, off, c.e.row !== undefined ? 0 : 1), d = left - ((key(c.b) === key(c.e.b) ? c.e.c1 : c.e.c0) + 2.9); if (ph && d > -1.2 && d < 26 && !(ph === 1 && d < c.v * .8)) { tgt = Math.min(tgt, Math.max(0, d * .8)); c.held = true; } }

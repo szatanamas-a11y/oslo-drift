@@ -32,11 +32,17 @@ export function puddleAt(x, z) { let px = x * .16 + 7.3, py = z * .16 + 7.3, a =
 const mat = (o) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, ...o, uniforms: { ...G, ...(o.uniforms || {}) } });
 const OUT = 'layout(location=0) out vec4 oCol;\n';
 
-export function cityMaterial(T) {
-  return mat({
+export function cityMaterial(T, defines = {}) {
+  return mat({ defines,
     uniforms: { pA: { value: T.plaster.a }, pB: { value: T.plaster.b }, bA: { value: T.brick.a }, bB: { value: T.brick.b }, tA: { value: T.tile.a }, tB: { value: T.tile.b } },
     vertexShader: VERT_COMMON + `in vec3 aCol; in vec4 aPar; in float aSty; out vec3 vW,vN,vC; out vec2 vUv; flat out vec4 vP; flat out float vS;
-      void main(){ vec4 w=wpos(); vW=w.xyz; vN=wnrm(normal); vUv=uv; vC=aCol; vP=aPar; vS=aSty; gl_Position=projectionMatrix*viewMatrix*w; }`,
+      void main(){
+        #ifdef KIT
+          float kk=smoothstep(80.,52.,distance(instanceMatrix[3].xyz,cameraPosition)); vec4 w=instanceMatrix*vec4(position.xy,position.z*kk,1.); if(kk<.02) w=vec4(0.,-50.,0.,1.); vC=aCol; if(aCol.g>.9) vC=instanceColor; // moduł wyrasta ze ściany, gdy się zbliżasz
+        #else
+          vec4 w=wpos(); vC=aCol;
+        #endif
+        vW=w.xyz; vN=wnrm(normal); vUv=uv; vP=aPar; vS=aSty; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: COMMON + OUT + `
       in vec3 vW,vN,vC; in vec2 vUv; flat in vec4 vP; flat in float vS; uniform sampler2D pA,pB,bA,bB,tA,tB; uniform float uLit;
       float sdB(vec2 p,vec2 b){ vec2 q=abs(p)-b; return length(max(q,0.))+min(max(q.x,q.y),0.); }
@@ -302,7 +308,7 @@ export function paintMaterial(defines = {}) {
       void main(){ vec4 w=wpos(); vW=w.xyz; vN=wnrm(normal); vC=aCol; vM=aMat; vA=aAO; vL=position; vUv=uv;
         #ifdef PHOTO
           vM=vec4(0.,.5,0.,20.); vA=1.; vC=vec3(.5); vT=aT; vTm=aTm;
-          { vec3 q=position; float in_=dot(vec2(q.x/.155,(q.z+.005)/.108),vec2(q.x/.155,(q.z+.005)/.108)); bool body=max(aJ.x,aJ.y)+aJ.z<.02; if(q.z<.06&&abs(q.x)<.18&&q.y>1.08&&q.y<1.30&&(body?q.y<1.195:in_<.62)) vA=mix(1.,.0,smoothstep(1.10,1.155,q.y)); } // wnętrze kurtki: im głębiej pod nią, tym ciemniej
+          { vec3 q=position; float in_=dot(vec2(q.x/.155,(q.z+.005)/.108),vec2(q.x/.155,(q.z+.005)/.108)); bool body=max(aJ.x,aJ.y)+aJ.z<.02; if(q.z<.06&&abs(q.x)<.18&&q.y>1.08&&q.y<1.30&&(body?q.y<1.195:in_<.46)) vA=mix(1.,.0,smoothstep(1.10,1.155,q.y)); } // wnętrze kurtki: im głębiej pod nią, tym ciemniej
         #elif defined(SKIN)
           vL=aRest;
         #endif
@@ -490,6 +496,11 @@ export function paintMaterial(defines = {}) {
           s.alb=min(c,vec3(1.))*.80*(.03+.97*vA*vA); s.rough=clamp(mix(vTm.z,.75,knit),.18,1.); s.ao=clamp(vTm.w,.2,1.); s.spec=vA; s.metal=0.; }
         #endif
         else if(k==0){ s.rough*=.85+.3*tnoise(vL.xy*50.+vL.z*40.); }
+        #ifdef PHOTO
+        if(k==20){ float ld=smoothstep(1.7,2.4,s.alb.r/max(s.alb.g,.004)); gCoat=.30*ld*vA; } // lakierowana czerwona skóra
+        #else
+        if(k==0||k==4) gCoat=s.metal<.6?smoothstep(.42,.22,s.rough):0.; else if(k==2) gSheen=.8; // karoserie i owiewki pod bezbarwnym lakierem, tkaniny z meszkiem
+        #endif
         s.n=N; vec3 c=shade(s,vW,gn,V,vec3(0.),0.,kick); oCol=vec4(min(c,vec3(45.)),1.); }`,
     uniforms: { uKick: { value: 1 }, tLogo: { value: defines.RIDER ? suitLogo() : null }, uFit: { value: 0 }, ...(defines.SKIN ? { uB: { value: Array.from({ length: defines.NB || 10 }, () => new THREE.Matrix4()) } } : {}), ...(defines.PHOTO ? { tPh: { value: photoTex() }, uWind: { value: new THREE.Vector4() } } : {}) },
   });
@@ -517,4 +528,42 @@ export function trailMaterial() {
       vec3 p=mix(a,b,clamp(x/l,0.,1.)); p.xy=a.xy+d*x+vec2(-d.y,d.x)*y; gl_Position=projectionMatrix*vec4(p,1.); vZ=-p.z; }`,
     fragmentShader: OUT + `in vec2 vP; flat in vec3 vQ; in float vZ; float erf(float x){ return tanh(1.2*x)*1.0; }
       void main(){ float s=vQ.y,k=.7071/s; float f=exp(-vP.y*vP.y*k*k)*.5*(erf(vP.x*k)-erf((vP.x-vQ.x)*k))*.399/s; vec3 c=mix(vec3(1.9,.13,.07),vec3(1.2,.020,.014),smoothstep(.004,.03,s)); oCol=vec4(c*f*vQ.z*smoothstep(.26,.7,vZ),1.); }` });
+}
+// ---------- przechodnie: chód liczony w shaderze, ubiór losowany z numeru osoby ----------
+const PED = `in vec2 aB; in vec4 iP,iV; uniform float uTime; uniform float uWetK;
+  float h1(float n){ return fract(sin(n*127.1)*43758.5453); }
+  void rx(inout vec3 p,inout vec3 n,vec3 o,float a){ float c=cos(a),s=sin(a); p-=o; p=vec3(p.x,p.y*c+p.z*s,p.z*c-p.y*s)+o; n=vec3(n.x,n.y*c+n.z*s,n.z*c-n.y*s); }
+  void ped(out vec3 p,out vec3 n,out float show){ p=position; n=normal; float b=aB.x,t=aB.y,sd=fract(iV.z),v=iV.x,ph=iP.w,tk=step(1.5,iV.z); show=1.;
+    float hat=step(.62,h1(sd+1.)),scf=step(.45,h1(sd+2.)),pck=step(.68,h1(sd+3.)),umb=step(1.-.42*uWetK,h1(sd+4.)),bag=step(.72,h1(sd+5.))*(1.-umb),lng=h1(sd+6.);
+    if(t==5.&&hat<.5||t==6.&&scf<.5||t==7.&&pck<.5||(t==8.||t==9.)&&umb<.5||t==10.&&bag<.5) show=0.;
+    if(t==0.&&b==0.&&p.y<1.0){ p.y-=(1.0-p.y)*1.7*smoothstep(.45,.9,lng); p.xz*=1.+.10*lng; }
+    if(t==3.&&hat<.5&&h1(sd+7.)>.5&&p.y<1.66&&p.z<.02){ p.y-=(1.66-p.y)*1.5; p.z-=.012; } // dłuższe włosy
+    float A=min(v,1.)*.40+max(v-1.,0.)*.32,sg=(b==3.||b==5.||b==7.||b==9.)?1.:-1.,th=sin(ph)*sg,kn=max(0.,cos(ph)*sg);
+    if(b>=8.&&b<=9.) rx(p,n,vec3(0.,.485,.008),-(.05+min(v,1.)*.95*kn*kn+.25*max(v-1.,0.)));
+    if(b>=6.&&b<=9.) rx(p,n,vec3(0.,.90,0.),A*th+.04);
+    if(t==0.&&b==0.&&p.y<.92){ p.z+=th*0.+abs(sin(ph))*.03*v; }
+    float ar=-th*A*.95,el=.22+.35*min(v,1.)+.7*max(v-1.,0.); if(umb>.5&&sg<0.){ ar=.75; el=1.75; } if(bag>.5&&sg<0.){ ar*=.35; el=.08; } if(tk>.5&&sg>0.){ ar=.35+.2*sin(uTime*1.3+sd*40.); el=1.5+.3*sin(uTime*2.1+sd*70.); }
+    if(b==4.||b==5.) rx(p,n,vec3(0.,1.135,0.),el);
+    if(b>=2.&&b<=5.) rx(p,n,vec3(0.,1.405,0.),ar);
+    if(b<=5.||b==10.) { rx(p,n,vec3(0.,.92,0.),-.03-.10*max(v-1.,0.)); float br=sin(uTime*1.6+sd*50.)*.004; p.y+=br*smoothstep(1.,1.4,p.y); }
+    if(b==1.){ float a=sin(uTime*.5+sd*90.)*.35*(1.-min(v,1.)*.6),c=cos(a),s=sin(a); p.xz=vec2(p.x*c+p.z*s,p.z*c-p.x*s); n.xz=vec2(n.x*c+n.z*s,n.z*c-n.x*s); }
+    p.y-=.045*min(v,1.4)*sin(ph)*sin(ph); p.x+=.014*sin(ph)*v; p*=iV.y; p.xz*=mix(.93,1.1,h1(sd+8.));
+    float c=cos(iP.z),s=sin(iP.z); p.xz=vec2(p.x*c+p.z*s,p.z*c-p.x*s); n.xz=vec2(n.x*c+n.z*s,n.z*c-n.x*s); p+=vec3(iP.x,iV.w,iP.y); if(show<.5) p=vec3(0.,-60.,0.); }`;
+export function crowdMaterial() {
+  return mat({ side: THREE.DoubleSide, uniforms: { uWetK: G.uWet },
+    vertexShader: PED + `out vec3 vW,vN; flat out vec3 vC; flat out float vR; out float vO; void main(){ vec3 p,n; float sh; ped(p,n,sh); vW=p; vN=n; float t=aB.y,sd=fract(iV.z),a=h1(sd+11.),b=h1(sd+12.),c=h1(sd+13.); vR=.85;
+      vec3 K[8]=vec3[8](vec3(.012,.018,.035),vec3(.010,.010,.011),vec3(.30,.19,.095),vec3(.055,.065,.035),vec3(.13,.018,.020),vec3(.34,.21,.045),vec3(.11,.115,.12),vec3(.02,.075,.085));
+      vec3 L[4]=vec3[4](vec3(.018,.026,.05),vec3(.012,.012,.013),vec3(.16,.125,.085),vec3(.05,.052,.056)); vec3 sk=mix(vec3(.62,.40,.29),vec3(.13,.062,.036),pow(h1(sd+14.),2.2));
+      vec3 hr=mix(vec3(.016,.010,.007),mix(vec3(.11,.055,.022),vec3(.40,.27,.12),step(.55,h1(sd+16.))),step(.38,h1(sd+15.)));
+      vC=t==0.?K[int(a*7.99)]:t==1.?L[int(b*3.99)]:t==2.?sk:t==3.?hr:t==4.?mix(vec3(.014),vec3(.5),step(.7,c)):t==5.?K[int(h1(sd+17.)*7.99)]*1.3+.01:t==6.?K[int(c*7.99)]*1.6+.02:t==7.?K[int(b*7.99)]*1.2:t==8.?(a<.6?vec3(.011,.011,.013):a<.8?vec3(.22,.02,.025):vec3(.03,.07,.16)):t==9.?vec3(.05):vec3(.09,.045,.022); if(t==2.) vR=.55; if(t==8.) vR=.42; if(t==4.) vR=.5;
+      vO=mix(.55,1.,smoothstep(0.,.9,position.y))*(t==2.&&position.y<1.56&&position.y>1.4?.55:1.); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
+    fragmentShader: COMMON + OUT + `in vec3 vW,vN; flat in vec3 vC; flat in float vR; in float vO; void main(){ vec3 V=normalize(cameraPosition-vW),N=normalize(vN); if(dot(N,V)<0.) N=normalize(N-dot(N,V)*V*1.02); Surf s; s.alb=vC; s.n=N; s.emi=vec3(0.); s.rough=vR; s.metal=0.; s.ao=vO; s.spec=.8; gSheen=step(.7,vR); oCol=vec4(shade(s,vW,N,V,vec3(0.),0.,.12),1.); }` });
+}
+export const crowdDepth = () => mat({ side: THREE.DoubleSide, uniforms: { uWetK: G.uWet }, vertexShader: PED + 'void main(){ vec3 p,n; float s; ped(p,n,s); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }', fragmentShader: OUT + 'void main(){ oCol=vec4(1.); }' });
+// ---------- kalkomanie: jedna plansza z obrazkami, naklejona na ściany i asfalt ----------
+export function decalMaterial(tex) {
+  return mat({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, uniforms: { tD: { value: tex } },
+    vertexShader: `in vec2 aK; out vec3 vW,vN; out vec2 vUv; flat out vec2 vK; void main(){ vW=position; vN=normal; vUv=uv; vK=aK; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
+    fragmentShader: COMMON + OUT + `in vec3 vW,vN; in vec2 vUv; flat in vec2 vK; uniform sampler2D tD; void main(){ vec4 t=texture(tD,vUv); float d=length(cameraPosition-vW),a=t.a*vK.x*smoothstep(110.,70.,d); if(a<.01) discard; vec3 V=normalize(cameraPosition-vW),N=normalize(vN);
+      Surf s; s.alb=t.rgb/max(t.a,.02); s.alb*=s.alb; s.n=N; s.emi=vec3(0.); s.rough=mix(.85,.35,uWet*step(.5,N.y)); s.metal=0.; s.ao=1.; s.spec=vK.y; oCol=vec4(shade(s,vW,N,V,vec3(0.),0.,0.),a); }` });
 }
