@@ -14,7 +14,7 @@ for (const [k, v] of Object.entries({
   uSunDir: new THREE.Vector3(0, 1, 0), uSunCol: new THREE.Color(), uZen: new THREE.Color(), uHor: new THREE.Color(), uGlow: new THREE.Color(),
   uGnd: new THREE.Color(), uRim: new THREE.Color(), uTime: 0, uLamp: 1, uWet: 1, uCaus: 1, uLit: .4, uShNear: null, uShFar: null, uShNearM: new THREE.Matrix4(), uShFarM: new THREE.Matrix4(),
   uCity: null, uCityR: new THREE.Vector4(), uHeadP: new THREE.Vector3(), uHeadD: new THREE.Vector3(0, 0, 1), uHeadC: new THREE.Color(), uTailP: new THREE.Vector3(), uTailC: new THREE.Color(),
-  uRefl: null, uReflM: new THREE.Matrix4(), uOpera: new THREE.Vector4(), uBrake: 0, uNoise: noiseTexture(), uFb: fbmTexture(),
+  uRefl: null, uReflM: new THREE.Matrix4(), uOpera: new THREE.Vector4(), uBrake: 0, uNoise: noiseTexture(), uFb: fbmTexture(), uSkyT: null, uQ: 1,
 })) G[k] = { value: v };
 
 // Te same kałuże, które rysuje shader, policzone na procesorze: koło wie, kiedy wjeżdża w wodę.
@@ -24,6 +24,13 @@ function fbmTexture() {
   for (let o = 0, per = 32, a = .5; o < 4; o++, per *= 2, a *= .5) { const lat = (i, j) => ND[((j % per + o * 61) & 255) * 256 + ((i % per + o * 37) & 255)] / 255; for (let y = 0; y < N; y++) { const v = y / N * per, j = v | 0; let g = v - j; g = g * g * (3 - 2 * g); for (let x = 0; x < N; x++) { const u = x / N * per, i = u | 0; let h = u - i; h = h * h * (3 - 2 * h); f[y * N + x] += a * ((lat(i, j) * (1 - h) + lat(i + 1, j) * h) * (1 - g) + (lat(i, j + 1) * (1 - h) + lat(i + 1, j + 1) * h) * g); } } }
   for (let i = 0; i < f.length; i++) d[i] = THREE.DataUtils.toHalfFloat(f[i]);
   const t = new THREE.DataTexture(d, N, N, THREE.RedFormat, THREE.HalfFloatType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+}
+// Kolor nieba rozłożony na kwadrat (półkula ośmiościenna), liczony raz przy zmianie pory dnia
+export function bakeSky() {
+  const N = 64, d = new Uint16Array(N * N * 4), v = k => G[k].value, h = v('uHor'), z = v('uZen'), g = v('uGlow'), s = v('uSunDir'), H = Math.hypot(s.x, s.z) || 1, F = THREE.DataUtils.toHalfFloat;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = ((i + .5) / N - .5) / .4922, b = ((j + .5) / N - .5) / .4922; let x = (a + b) / 2, w = (a - b) / 2, y = Math.max(0, 1 - Math.abs(x) - Math.abs(w)); const l = Math.hypot(x, y, w) || 1; x /= l; y /= l; w /= l;
+    const e = 1 - Math.exp(-y * 3.4), c = Math.max(0, x * s.x + y * s.y + w * s.z), q = Math.hypot(x, w) || 1, az = Math.max(0, (x * s.x + w * s.z) / q / H), k = c ** 5 * .32 + c ** 48 * .9 + Math.exp(-y * 7) * az * az * .5; ['r', 'g', 'b'].forEach((n, m) => { d[(j * N + i) * 4 + m] = F(h[n] + (z[n] - h[n]) * e + g[n] * k); }); d[(j * N + i) * 4 + 3] = F(1); }
+  G.uSkyT.value?.dispose(); const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; G.uSkyT.value = t;
 }
 export const PUD = [.60, .655];
 const tn = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let f = x - i, g = y - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); const q = (a, b) => ND[(b & 255) * 256 + (a & 255)] / 255; return (q(i, j) * (1 - f) + q(i + 1, j) * f) * (1 - g) + (q(i, j + 1) * (1 - f) + q(i + 1, j + 1) * f) * g; };
@@ -144,7 +151,7 @@ export function surfaceMaterial(T) {
         bool vert=abs(N.y)<.5; vec2 uv=vert?vec2(dot(vW.xz,vec2(N.z,-N.x)),vW.y):vW.xz; vec2 dx=dFdx(uv),dy=dFdy(uv); lb=.5*log2(max(dot(dx,dx),dot(dy,dy))+1e-9)+4.;
         vec4 a,b; vec2 q;
         Surf s; s.emi=vec3(0.); s.metal=0.; s.spec=1.; float hgt=.5,pudK=1.;
-        #define TX(A,B,R) q=uv/R; a=textureGrad(A,q,dx/R,dy/R); b=textureGrad(B,q,dx/R,dy/R);
+        #define TX(A,B,R) q=uv/R; a=textureGrad(A,q,dx/R,dy/R); b=dist<72.?textureGrad(B,q,dx/R,dy/R):vec4(.5,.5,.72,.9);
         if(t==0||t==1||t==2||t==8){ TX(aA,aB,2.) }
         else if(t==3){ TX(cA,cB,1.9) }
         else if(t==4||t==9){ TX(pA,pB,3.) }
@@ -152,7 +159,7 @@ export function surfaceMaterial(T) {
         vec3 tn=vec3(b.xy*2.-1.,1.); s.alb=a.rgb*vC; s.rough=b.z; s.ao=b.w; hgt=a.a;
         float big=fb(vW.xz*.11,-3.2);
         if(t==0){ // łaty i ślady kół
-          float pt=smoothstep(.56,.58,tnoise(floor(vW.xz*.18)+3.)); s.alb*=mix(1.,.72,pt)*(.75+.5*big); if(dist<45.){ float cr=abs(fb(vW.xz*.42+fb(vW.xz*1.7,.8)*.35,-1.3)-.5),ck=smoothstep(.007,.0,cr)*smoothstep(.45,.6,tnoise(vW.xz*.09+5.)); s.alb*=1.-.75*ck; s.ao*=1.-.5*ck; hgt-=ck*.6; } }
+          float pt=smoothstep(.56,.58,tnoise(floor(vW.xz*.18)+3.)); s.alb*=mix(1.,.72,pt)*(.75+.5*big); if(dist<18.+13.*uQ){ float cr=abs(fb(vW.xz*.42+fb(vW.xz*1.7,.8)*.35,-1.3)-.5),ck=smoothstep(.007,.0,cr)*smoothstep(.45,.6,tnoise(vW.xz*.09+5.)); s.alb*=1.-.75*ck; s.ao*=1.-.5*ck; hgt-=ck*.6; } }
         else if(t==1){ float wr=smoothstep(.35,.62,a.a+.35*fb(vW.xz*2.2,1.1)); s.alb=mix(s.alb,vec3(.62,.61,.57)*vC,wr*.9); s.rough*=.8; tn.xy*=.5; }
         else if(t==2){ s.alb=vec3(.52,.5,.48); s.metal=1.; s.rough=.22; tn.xy*=.1; s.ao=1.; pudK=0.; }
         else if(t==5){ s.alb=vec3(.42,.41,.40)*(.75+.4*a.a+.2*big); s.rough=.6; tn.xy*=.5; }
@@ -307,7 +314,7 @@ export function paintMaterial(defines = {}) {
       #endif
       void main(){ vec4 w=wpos(); vW=w.xyz; vN=wnrm(normal); vC=aCol; vM=aMat; vA=aAO; vL=position; vUv=uv;
         #ifdef PHOTO
-          vM=vec4(0.,.5,0.,20.); vA=1.; vC=vec3(.5); vT=aT; vTm=aTm;
+          vM=vec4(0.,.5,0.,20.); vA=1.; vC=vec3(aJ.z,.5,.5); vT=aT; vTm=aTm;
           { vec3 q=position; float in_=dot(vec2(q.x/.155,(q.z+.005)/.108),vec2(q.x/.155,(q.z+.005)/.108)); bool body=max(aJ.x,aJ.y)+aJ.z<.02; if(q.z<.06&&abs(q.x)<.18&&q.y>1.08&&q.y<1.30&&(body?q.y<1.195:in_<.46)) vA=mix(1.,.0,smoothstep(1.10,1.155,q.y)); } // wnętrze kurtki: im głębiej pod nią, tym ciemniej
         #elif defined(SKIN)
           vL=aRest;
@@ -497,7 +504,7 @@ export function paintMaterial(defines = {}) {
         #endif
         else if(k==0){ s.rough*=.85+.3*tnoise(vL.xy*50.+vL.z*40.); }
         #ifdef PHOTO
-        if(k==20){ float ld=smoothstep(1.7,2.4,s.alb.r/max(s.alb.g,.004)); gCoat=.30*ld*vA; } // lakierowana czerwona skóra
+        if(k==20){ if(vC.r>.03){ float gy=smoothstep(2.4,1.5,s.alb.r/max(s.alb.g,.004)); s.alb=mix(s.alb,vec3(.030,.010,.009),gy); s.rough=mix(s.rough,.8,gy); s.metal*=1.-gy; s.spec*=1.-.8*gy; } /* spód przednich pół: ciemna podszewka */ float ld=smoothstep(1.7,2.4,s.alb.r/max(s.alb.g,.004)); gCoat=.30*ld*vA; } // lakierowana czerwona skóra
         #else
         if(k==0||k==4) gCoat=s.metal<.6?smoothstep(.42,.22,s.rough):0.; else if(k==2) gSheen=.8; // karoserie i owiewki pod bezbarwnym lakierem, tkaniny z meszkiem
         #endif

@@ -1,7 +1,7 @@
-// Zwirtualizowana geometria tła: całe miasto pocięte na paczki po najwyżej 256 trójkątów, zebrane w kwartały 26 × 26 m. W każdym przebiegu (obraz, odbicie, cień)
+// Zwirtualizowana geometria tła: całe miasto pocięte na paczki po najwyżej 256 trójkątów, zebrane w kwartały 52 × 52 m. W każdym przebiegu (obraz, odbicie, cień)
 // rysują się tylko paczki, które są w kadrze, zwrócone przodem, niezasłonięte przez budynki i większe niż ułamek piksela.
 import * as THREE from 'three';
-const MAX = 256, CELL = 26;
+const MAX = 256, CELL = 52, GAP = 900; // GAP: krótką przerwę (w indeksach) taniej narysować niż zaczynać nowy zakres
 // kwantyzacja: normalne w 4 bajtach zamiast 12, kolory w 8 zamiast 12
 const pack = (k, a, w) => { const n = a.length / w; if (k === 'normal') { const q = new Int8Array(n * 4); for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) q[i * 4 + c] = Math.round(a[i * 3 + c] * 127); return new THREE.BufferAttribute(q, 4, true); }
   if (k === 'aCol' && a.every(v => v >= 0 && v <= 1)) { const q = new Uint16Array(n * 4); for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) q[i * 4 + c] = Math.round(a[i * 3 + c] * 65535); return new THREE.BufferAttribute(q, 4, true); } return new THREE.BufferAttribute(a, w); };
@@ -23,25 +23,35 @@ export class Virt {
       const cell = Math.floor(key[ord[s]] / 6), c = C.length / 12; if (cell !== last) { last = cell; B.push([x0, y0, z0, x1, y1, z1, c, c + 1]); } else { const b = B[B.length - 1]; b[0] = Math.min(b[0], x0); b[1] = Math.min(b[1], y0); b[2] = Math.min(b[2], z0); b[3] = Math.max(b[3], x1); b[4] = Math.max(b[4], y1); b[5] = Math.max(b[5], z1); b[7] = c + 1; }
       C.push((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2, nx, ny, nz, m > .1 ? Math.sqrt(1 - m * m) : 2, y1, f, s * 3, (e - s) * 3); s = e; }
     const set = { C: new Float32Array(C), n: C.length / 12, B: new Float32Array(B.flatMap(b => [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2, Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2, b[4], b[6], b[7]])), m: B.length, J, px, views: {} };
-    const view = (name, ud) => { const g = new THREE.BufferGeometry(); for (const k of names) g.setAttribute(k, at[k]); const ix = new THREE.BufferAttribute(name === 'F' ? J : new Uint32Array(ni), 1); if (name !== 'F') { ix.setUsage(THREE.DynamicDrawUsage); g.setDrawRange(0, 0); } g.setIndex(ix); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); const o = new THREE.Mesh(g, mat); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = order; o.visible = false; Object.assign(o.userData, ud, { virt: name }); this.scene.add(o); set.views[name] = { o, ix, h: 0 }; };
+    const ix = new THREE.BufferAttribute(J, 1); // jeden stały bufor dla wszystkich przebiegów: na kartę nic nie leci w trakcie jazdy
+    const view = (name, ud) => { const g = new THREE.BufferGeometry(); for (const k of names) g.setAttribute(k, at[k]); if (name !== 'F') g.setDrawRange(0, 0); g.setIndex(ix); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); const o = new THREE.Mesh(g, mat); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = order; o.visible = false; Object.assign(o.userData, ud, { virt: name }); this.scene.add(o); const W = set.views[name] = { o, n: 0, a: new Int32Array(set.n + 1), c: new Int32Array(set.n + 1) }; if (name !== 'F') o.onAfterRender = r => this.rest(r, W); };
     view('M', { noShadow: 1, noRefl: 1 }); if (refl) view('R', { noShadow: 1 }); if (shadow) view('S', { noRefl: 1 }); if (far) view('F', { static: 1, noRefl: 1 }); this.sets.push(set);
+  }
+  // pierwszy zakres rysuje three.js (ustawia program i bufory), resztę dokładamy jednym poleceniem
+  rest(r, W) {
+    const gl = r.getContext(), k = W.n - 1; if (k < 1) return; if (this.md === undefined) this.md = gl.getExtension('WEBGL_multi_draw') || null; let t = 0;
+    if (this.md) this.md.multiDrawElementsWEBGL(gl.TRIANGLES, W.c, 1, gl.UNSIGNED_INT, W.a, 1, k); else for (let i = 1; i <= k; i++) gl.drawElements(gl.TRIANGLES, W.c[i], gl.UNSIGNED_INT, W.a[i]);
+    for (let i = 1; i <= k; i++) t += W.c[i]; r.info.render.triangles += t / 3; r.info.render.calls++;
   }
   show(name) { for (const s of this.sets) for (const k in s.views) s.views[k].o.visible = k === name; }
   // wybór paczek dla kamery; H: wysokość obrazu w pikselach
   pick(name, cam, H) {
-    this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm); const pl = this.fr.planes, e = cam.matrixWorld.elements, x = e[12], y = e[13], z = e[14], persp = name !== 'S', K = persp ? H * cam.projectionMatrix.elements[5] / 2 : 0, vis = persp && this.on ? this.vis : null; let tris = 0, kept = 0, all = 0;
-    for (const s of this.sets) { const v = s.views[name]; if (!v) continue; const C = s.C, J = s.J, D = v.ix.array; let w = 0, h = 7; all += s.n;
+    this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm); const pl = this.fr.planes, e = cam.matrixWorld.elements, x = e[12], y = e[13], z = e[14], persp = name !== 'S', K = persp ? H * cam.projectionMatrix.elements[5] / 2 : 0, vis = persp && this.on ? this.vis : null; let tris = 0, kept = 0, all = 0, rng = 0;
+    for (const s of this.sets) { const v = s.views[name]; if (!v) continue; const C = s.C, S = v.a, K2 = v.c, Z = s.Z ||= new Float64Array(s.m); let w = 0, m = 0, end = -1, z0 = 0; all += s.n;
       for (let g = 0, u = 0; g < s.m; g++, u += 7) { const B = s.B, bx = B[u], by = B[u + 1], bz = B[u + 2], br = B[u + 3]; let st = 2; // 0 poza kadrem, 1 na krawędzi, 2 cały kwartał w kadrze
         for (let p = 0; p < 6; p++) { const n = pl[p].normal, k = n.x * bx + n.y * by + n.z * bz + pl[p].constant; if (k < -br) { st = 0; break; } if (k < br) st = 1; } if (!st) continue;
         const bd = persp ? Math.hypot(bx - x, by - y, bz - z) : 0; if (vis && bd > br + 25 && vis.hid(bx, bz, br, B[u + 4])) continue;
+        Z[z0++] = Math.min(8191, Math.max(0, bd - br) * 4 | 0) * 1048576 + g * 4 + st; } // klucz: odległość, numer kwartału, stan
+      const near = Z.subarray(0, z0); if (persp) near.sort(); // najbliższe najpierw: dalsze piksele odpadają, zanim policzy się ich światło
+      for (let y0 = 0; y0 < z0; y0++) { const code = near[y0] % 1048576, st = code & 3, u = (code >> 2) * 7, B = s.B;
         for (let i = B[u + 5], q = i * 12; i < B[u + 6]; i++, q += 12) { const cx = C[q], cy = C[q + 1], cz = C[q + 2], r = C[q + 3];
           if (st === 1) { let ok = true; for (let p = 0; p < 6; p++) { const n = pl[p].normal; if (n.x * cx + n.y * cy + n.z * cz + pl[p].constant < -r) { ok = false; break; } } if (!ok) continue; }
           if (persp && this.on) { const dx = cx - x, dy = cy - y, dz = cz - z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
             if (C[q + 7] < 1.5 && dx * C[q + 4] + dy * C[q + 5] + dz * C[q + 6] > C[q + 7] * d + r) continue; // cała paczka tyłem
             if (s.px && d > r + 12 && C[q + 9] * K < s.px * (d - r)) continue; } // mniejsza niż ułamek piksela
-          const a = C[q + 10], n = C[q + 11]; h = Math.imul(h, 31) + i | 0; D.set(J.subarray(a, a + n), w); w += n; kept++; } }
-      tris += w / 3; if (h !== v.h || w !== v.w) { v.h = h; v.w = w; v.ix.clearUpdateRanges(); v.ix.addUpdateRange(0, w); v.ix.needsUpdate = true; v.o.geometry.setDrawRange(0, w); } }
-    this.stat[name] = [kept, all, tris];
+          const a = C[q + 10], n = C[q + 11]; if (a >= end && a - end <= GAP && end >= 0) { K2[m - 1] += a + n - end; w += a + n - end; } else { S[m] = a * 4; K2[m++] = n; w += n; } end = a + n; kept++; } }
+      tris += w / 3; v.n = m; rng += m; if (m) v.o.geometry.setDrawRange(S[0] / 4, K2[0]); else v.o.geometry.setDrawRange(0, 0); }
+    this.stat[name] = [kept, all, tris, rng];
   }
 }
 

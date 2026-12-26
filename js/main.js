@@ -50,7 +50,7 @@ async function boot() {
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('Przeglądarka zwolniła pamięć grafiki. Odśwież stronę, żeby jechać dalej.'); });
   const mobile = matchMedia('(pointer:coarse)').matches, scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, .25, 5200), pipe = new Pipeline(renderer, scene);
 
-  await step(.15, 'Liczę tekstury: asfalt, cegła, bruk'); const T = makeTextures(renderer, mobile ? 512 : 1024, mobile);
+  await step(.15, 'Liczę tekstury: asfalt, cegła, bruk'); const T = pipe.tex = makeTextures(renderer, mobile ? 512 : 1024, mobile);
   await step(.35, 'Stawiam kwartały i Operahuset'); const C = buildCity(), W = C.world; C.vis = new Vis(C.polys); G.uCity.value = C.map; G.uCityR.value.copy(C.mapRect); { const { o, u } = C.opera; G.uOpera.value.set(o[0], o[1], u[0], u[1]); }
   await step(.55, 'Gaszę i zapalam latarnie'); const cityM = Mt.cityMaterial(T), surfM = Mt.surfaceMaterial(T);
   const add = (g, m, ud = {}) => { const o = new THREE.Mesh(g, m); Object.assign(o.userData, ud); scene.add(o); o.matrixAutoUpdate = false; return o; }, virt = pipe.virt = new Virt(scene, C.vis);
@@ -76,7 +76,7 @@ async function boot() {
     return { yaw, ps, S, F, R, put, mid: 0, pose(k, i = at[k] + 1) { at[k] = i % POSES[k].length; ps[k].show = POSES[k][at[k]]; store.set('pose' + k, at[k]); fade = .75; } };
   })();
   function choose(i) { ride = (i + RIDES.length) % RIDES.length; const R = RIDES[ride]; bike = R.bike; phys.S = R.spec; phys.gear = 0; snd.v4 = R.v4; store.set('ride', ride); document.querySelectorAll('.hero').forEach((h, k) => h.setAttribute('aria-pressed', k === ride)); cast(); }
-  const sunNow = () => { const s = TIMES[time].sun, F = stage3.F, R = stage3.R; if (started) G.uSunDir.value.set(...s).normalize(); else G.uSunDir.value.set(-F[0] - R[0] * .75, .85, -F[1] - R[1] * .75).normalize(); }; // na ekranie wyboru słońce świeci zza kamery
+  const sunNow = () => { const s = TIMES[time].sun, F = stage3.F, R = stage3.R; if (started) G.uSunDir.value.set(...s).normalize(); else G.uSunDir.value.set(-F[0] - R[0] * .75, .85, -F[1] - R[1] * .75).normalize(); Mt.bakeSky(); }; // na ekranie wyboru słońce świeci zza kamery
   const cast = () => { sunNow(); RIDES.forEach((q, k) => q.bike.root.visible = !started || k === ride); };
   document.querySelectorAll('.hero').forEach((h, k) => h.onclick = () => { if (k === ride) stage3.pose(k); else choose(k); hap?.hit(14, .4); });
   function buildTrees() {
@@ -133,7 +133,7 @@ async function boot() {
   let time = store.get('time', 'dusk'); if (!TIMES[time]) time = 'dusk';
   function setTime(k) {
     time = k; const t = TIMES[k], c = (u, v) => G[u].value.setRGB(...v, THREE.LinearSRGBColorSpace); G.uSunDir.value.set(...t.sun).normalize(); c('uSunCol', t.col); c('uZen', t.zen); c('uHor', t.hor); c('uGlow', t.glow); c('uGnd', t.gnd); c('uRim', t.rim);
-    G.uLamp.value = t.lamp; G.uLit.value = t.lit; G.uWet.value = t.wet; G.uCloud.value.set(...t.cloud); G.uHeadC.value.setRGB(1, .93, .82, THREE.LinearSRGBColorSpace).multiplyScalar(t.head); pipe.u.uFog.value.set(...t.fog); pipe.mFinal.uniforms.uExp.value = t.exp; pipe.dirtyFar = true; store.set('time', k);
+    G.uLamp.value = t.lamp; G.uLit.value = t.lit; G.uWet.value = t.wet; G.uCloud.value.set(...t.cloud); G.uHeadC.value.setRGB(1, .93, .82, THREE.LinearSRGBColorSpace).multiplyScalar(t.head); pipe.u.uFog.value.set(...t.fog); pipe.mFinal.uniforms.uExp.value = t.exp; pipe.dirtyFar = true; Mt.bakeSky(); store.set('time', k);
     document.querySelectorAll('#times button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === k));
   }
   $('times').innerHTML = Object.entries(TIMES).map(([k, t]) => `<button data-t="${k}">${t.label}</button>`).join(''); $('times').onclick = e => { const k = e.target.dataset.t; if (k) { setTime(k); sunNow(); } }; setTime(time);
@@ -141,10 +141,10 @@ async function boot() {
   // ---------- jakość ----------
   let auto = store.get('tier', 'auto'), tier = auto === 'auto' ? (mobile ? 1 : 2) : clamp(auto | 0, 0, 3), fAcc = 0, fN = 0, hold = 0;
   // poziomy automatu: [jakość, skala pikseli]; cel to pełne 60 kl./s
-  const LV = [[0, .7], [0, 1], [1, 1], [2, 1], [3, 1]]; let lv = mobile ? 2 : 3, cap = mobile ? 3 : 4, good = 0, top = null, lost = 0; const level = k => { lv = clamp(k, 0, 4); tier = LV[lv][0]; pipe.setTier(...LV[lv]); };
+  const LV = [[0, .45], [0, .7], [0, 1], [1, .8], [1, 1], [2, 1], [3, 1]], L0 = mobile ? 3 : 5; let lv = clamp(store.get('lv', L0) | 0, 0, mobile ? 5 : 6), cap = mobile ? 5 : 6, good = 0, eco = false; const bad = LV.map(() => 0), level = k => { lv = clamp(k, 0, 6); tier = LV[lv][0]; pipe.setTier(...LV[lv]); store.set('lv', lv); };
   const qb = $('quality'), qNames = ['Auto', ...TIERS.map(t => t.name[0].toUpperCase() + t.name.slice(1))]; const showQ = () => qb.textContent = 'Jakość: ' + qNames[auto === 'auto' ? 0 : auto + 1].toLowerCase(); showQ();
-  qb.onclick = () => { auto = auto === 'auto' ? 0 : auto >= 3 ? 'auto' : auto + 1; if (auto !== 'auto') { tier = auto; pipe.setTier(tier); } else level(mobile ? 2 : 3); store.set('tier', auto); showQ(); };
-  const resize = () => { const d = layout(); if (!d) return; const [w, h] = d; pipe.size(w, h); cam.aspect = w / h; chase.aspect = w / h; chase.fovBase = w > h ? 50 : 64; cam.updateProjectionMatrix(); }; pipe.tier = tier; resize(); addEventListener('resize', resize); const turned = () => { resize(); setTimeout(resize, 120); setTimeout(resize, 450); }; addEventListener('orientationchange', turned); screen.orientation?.addEventListener?.('change', turned); document.addEventListener('fullscreenchange', () => setTimeout(resize, 60));
+  qb.onclick = () => { auto = auto === 'auto' ? 0 : auto >= 3 ? 'auto' : auto + 1; if (auto !== 'auto') { tier = auto; pipe.setTier(tier); } else level(L0); store.set('tier', auto); showQ(); };
+  const resize = () => { const d = layout(); if (!d) return; const [w, h] = d; pipe.size(w, h); cam.aspect = w / h; chase.aspect = w / h; chase.fovBase = w > h ? 50 : 64; cam.updateProjectionMatrix(); }; if (auto === 'auto') { tier = LV[lv][0]; pipe.k = LV[lv][1]; } pipe.tier = tier; resize(); addEventListener('resize', resize); const turned = () => { resize(); setTimeout(resize, 120); setTimeout(resize, 450); }; addEventListener('orientationchange', turned); screen.orientation?.addEventListener?.('change', turned); document.addEventListener('fullscreenchange', () => setTimeout(resize, 60));
 
   // ---------- sterowanie ----------
   const inp = { steer: 0, gas: 0, brake: 0, lift: 0 }, keys = new Set(), touch = { steer: 0, gas: 0, brake: 0, lift: 0 };
@@ -179,7 +179,7 @@ async function boot() {
   $('snd').textContent = 'Dźwięk: ' + (snd.on ? 'tak' : 'nie'); $('snd').onclick = () => { snd.on = !snd.on; store.set('sound', snd.on); $('snd').textContent = 'Dźwięk: ' + (snd.on ? 'tak' : 'nie'); };
   const hap = new Haptics(store.get('hap', true), coarse), hb = $('hap'); hb.hidden = !hap.ok; const showH = () => hb.textContent = 'Wibracje: ' + (hap.on ? 'tak' : 'nie'); showH(); hb.onclick = () => { hap.on = !hap.on; store.set('hap', hap.on); showH(); hap.hit(40, .7); };
   function play() { goFs(); if (!started) { fade = 1; chase.reset(); } started = playing = true; cast(); document.body.className = 'play'; snd.start(); last = 0; $('go').textContent = 'Jedź dalej'; }
-  let fpsA = 0; function pause() { if (fpsA) $('fps').textContent = ` · ${Math.round(1 / fpsA)} kl./s, obraz ${tier + 1}/4`; playing = false; document.body.className = 'menu started'; release(); }
+  let fpsA = 0; function pause() { if (fpsA) $('fps').textContent = ` · ${Math.round(1 / fpsA)} kl./s, obraz ${tier + 1}/4, ${pipe.W}×${pipe.H}`; playing = false; document.body.className = 'menu started'; release(); }
   $('road').onclick = () => { respawn(); play(); }; $('swap').onclick = () => { started = playing = false; document.body.className = 'menu'; $('go').textContent = 'Jedź'; spawn(); safe = null; cast(); }; $('go').onclick = play; $('pause').onclick = pause; document.addEventListener('visibilitychange', () => { if (document.hidden && playing) pause(); });
 
   choose(store.get('ride', 0) | 0);
@@ -252,7 +252,7 @@ async function boot() {
   const dofV = [5, 0, 0, 0]; function dofNow() {
     if (!started) { dofV[0] = Math.hypot(cam.position.x - stage3.S[0], cam.position.z - stage3.S[1]); dofV[1] = .024; dofV[2] = .015; dofV[3] = 1.15; }
     else if (crash.on) { const p = crash.pos; dofV[0] = Math.max(1.2, Math.hypot(cam.position.x - p.x, cam.position.y - p.y, cam.position.z - p.z)); dofV[1] = .014; dofV[2] = .011; dofV[3] = .8; }
-    else { dofV[0] = 6; dofV[3] = 16; dofV[1] = .0042 * (1 - .8 * clamp(phys.speed / 30, 0, 1)); dofV[2] = .006; if (phys.speed > 30) return null; } return dofV;
+    else { dofV[0] = 6; dofV[3] = 16; dofV[1] = .0042 * (1 - .8 * clamp(phys.speed / 30, 0, 1)); dofV[2] = .006; if (phys.speed > 27.7) return null; } return dofV;
   }
   function hud(dt) {
     const rr = clamp(phys.rpm / (phys.S.top * 1.068), 0, 1); $('rpm').style.strokeDasharray = `${(rr * 100).toFixed(1)} 1000`; $('dash').classList.toggle('lim', phys.rpm > phys.S.up);
@@ -262,11 +262,12 @@ async function boot() {
     requestAnimationFrame(frame); if (window.__manual) return; const raw = last ? (now - last) / 1000 : 1 / 60; last = now; const dt = Math.min(raw, .05); t += dt; if (started && !playing) { snd.update(phys, false, 0); if (document.hidden) return; }
     if (playing || !started) { sim(dt); if (playing && raw < .5) fpsA = fpsA ? fpsA + (raw - fpsA) * .02 : raw; } snd.update(phys, playing, Math.max(G.uWet.value * .3, pudN)); draw(dt); if (playing) hud(dt);
     if (auto === 'auto' && raw < .25) { fAcc += raw; fN++; hold -= raw; if (fAcc > 1) { const ms = fAcc / fN * 1000; fAcc = fN = 0; if (hold < 0) {
-      if (ms > 19.5 && lv > 0) { top ||= [lv, ms]; level(lv - (ms > 30 ? 2 : 1)); cap = lv; good = 0; hold = .7; }
-      else if (lv === 0 && top && Math.abs(ms - 33.4) < 1.2 && Math.abs(top[1] - 33.4) < 1.5) { level(Math.min(top[0], 2)); hold = 1e9; } // najlżejszy obraz i dalej równo 30: telefon sam trzyma limit (oszczędzanie baterii)
-      else if (ms < 17.5) { if (++good > 5 && lv < cap) { level(lv + 1); good = 0; hold = .7; } else if (good > 45 && lost < 2) { lost++; cap = Math.min(cap + 1, mobile ? 3 : 4); good = 0; } } } } }
+      if (eco) { if (ms < 20) eco = false; else if (ms > 36.5) { eco = false; level(0); hold = 1e9; } } // telefon trzyma 30 kl./s dla baterii; gdy to jednak brak mocy, wracamy na najlżejszy obraz
+      else if (ms > 18.6 && lv > 0) { bad[lv]++; cap = Math.max(0, bad[lv] > 1 || ms > 24 ? lv - 1 : lv); level(lv - (ms > 38 ? 3 : ms > 25 ? 2 : 1)); good = 0; hold = .6; }
+      else if (lv === 0 && Math.abs(ms - 33.4) < .7) { eco = true; level(2); hold = 1; }
+      else if (ms < 17.4) { if (++good > 6 && lv < cap) { level(lv + 1); good = 0; hold = .6; } } else good = 0; } } }
   }
-  hold = 1.5;
+  hold = 1.5; pipe.aniso(tier);
   await step(.88, 'Kompiluję shadery'); sim(1 / 60); draw(1 / 60); started = true; cast(); draw(1 / 60); started = false; cast(); await step(1, 'Gotowe'); // oba motocykle na próbę, żeby wybór ani pierwszy zakręt niczego już nie kompilował
   // stan przeżywa podmianę wersji strony
   const h = window.claude?.hot; h?.snapshot?.(() => ({ x: phys.x, z: phys.z, yaw: phys.yaw, started })); h?.ready?.(d => { if (d && d.started) { phys.reset(d.x, d.z, d.yaw); chase.reset(); started = true; pause(); $('go').textContent = 'Jedź dalej'; } });
