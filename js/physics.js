@@ -476,8 +476,8 @@ export class ChaseCamera {
     const gy = world.height(cx, cz, this.y + 1.5), near = f => world.car ? world.car(cx + sy * f, cz + cy * f)?.d ?? 2 : 2, cr = Math.min(near(0), near(0.9));
     this.over = damp(this.over || 0, Math.max(b.hop ? 1 : 0, clamp((0.9 - cr) / 0.9, 0, 1)), 16, dt); // nad autami kamera przelatuje górą
     const camY = Math.max(this.y + height, gy + 0.6, this.y + height + (gy + 1.95 - this.y - height) * this.over) + lift;
-    // wzrok na plecach kierowcy; kadr w pionie płynie za przyspieszeniem
-    const ty = this.y + (wide ? 1.10 + (0.40 - (this.air = damp(this.air || 0, fly, 6, dt)) * 0.62) * clamp(b.speed / 26, 0, 1) : 1.40) - 0.16 * Math.max(b.skid || 0, this.driftK) - clamp(this.hb, -0.22, 0.2) * 0.9 + clamp(b.pitch - 0.02, 0, 0.12) * 1.3, k = 10 / (D * this.back);
+    // wzrok na plecach kierowcy; przy największych prędkościach odrobinę niżej, żeby tylne światło i jego smuga zostały w kadrze; kadr w pionie płynie za przyspieszeniem
+    const ty = this.y + (wide ? 1.10 + (0.40 - (this.air = damp(this.air || 0, fly, 6, dt)) * 0.62) * clamp(b.speed / 26, 0, 1) - 0.17 * clamp((b.speed - 30) / 30, 0, 1) : 1.40) - 0.16 * Math.max(b.skid || 0, this.driftK) - clamp(this.hb, -0.22, 0.2) * 0.9 + clamp(b.pitch - 0.02, 0, 0.12) * 1.3, k = 10 / (D * this.back);
     this.pos = [cx + nx * sh * cy, camY + ny * sh, cz - nx * sh * sy];
     this.look = [cx + sy * 10, camY + (ty - camY) * k + ny * sh, cz + cy * 10];
     return this;

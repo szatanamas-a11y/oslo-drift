@@ -301,7 +301,11 @@ export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl
   if (PH) tpose(); else update(neutral, 1 / 60, 0, new THREE.Quaternion(), true); const bindM = []; pose((m, i) => { bindM[i] = m.clone(); });
   if (PH) { skin = { inv: bindM.map(m => m.clone().invert()) }; const fm = new THREE.Mesh(photoGeo(), flesh.mat); fm.frustumCulled = false; fm.userData.rlod = [geo5, geo5, lighter(geo5, .022)]; if (flesh.depth) fm.userData.depthMat = flesh.depth; body.add(fm); for (const k in S) delete S[k]; cue = null; lastLong = 0;
     // wiatr w rozpiętej kurtce: rośnie równo od ok. 30 km/h do ok. 245; gruba skóra, więc tylko powolny oddech
-    const wind = flesh.mat.uniforms.uWind.value, blow = (v, dt, t) => { const k = cl((v - 8) / 60), goal = k * (1.3 - .3 * k); wind.x += (goal - wind.x) * Math.min(1, dt * 1.8); wind.z = (wind.z + dt * (1.2 + 1.6 * k)) % 6283.1853; }, upd = (p, dt, t, Q) => { update(p, dt, t, Q); blow(Math.max(0, p.speed || 0), dt, t); }; rag.wind = blow;
+    const wind = flesh.mat.uniforms.uWind.value, blow = (v, dt, t) => { const k = cl((v - 8) / 60), goal = k * (1.3 - .3 * k); wind.x += (goal - wind.x) * Math.min(1, dt * 1.8); wind.z = (wind.z + dt * (1.2 + 1.6 * k)) % 6283.1853;
+      // poły kurtki: ciężkie, sztywne sprężyny, które podmuchy co chwilę szarpią; z prędkością biją szybciej i dalej
+      const G = wind.gu ||= { t: 0, a: 0, b: 0, y: 0, w: 0, vy: 0, vw: 0 }, h = Math.min(dt, .05) / 4, om = 15 + 11 * k, A = Math.min(1, 1.5 * k) * (.75 + .35 * k);
+      G.t -= dt; if (G.t <= 0) { G.t = (.10 + .20 * Math.random()) * (1.35 - .5 * k); G.a = (G.a > 0 ? -1 : 1) * (.35 + .65 * Math.random()); G.b = (Math.random() * 2 - 1) * .8; }
+      for (let i = 0; i < 4; i++) { G.vy += ((G.a * A - G.y) * om * om - G.vy * .5 * om) * h; G.y += G.vy * h; G.vw += ((G.b * A - G.w) * om * om * .8 - G.vw * .5 * om) * h; G.w += G.vw * h; } wind.y = cl(G.y, -1, .6); wind.w = cl(G.w, -.6, .6); }, upd = (p, dt, t, Q) => { update(p, dt, t, Q); blow(Math.max(0, p.speed || 0), dt, t); }; rag.wind = blow;
     return { update: upd, micro, rag, parts: [hipG, ...limbs.flatMap(l => [...l.arm, l.hand]), fm] }; }
   skin = buildBody(bindM, g => g < 2 ? SU(g === 0 ? 1 : 0) : SU(1 + (g >> 1), outer(g & 1 ? -1 : 1)), .0100, girl);
   const fm = new THREE.Mesh(skin.buf.geo(), flesh.mat); if (flesh.depth) fm.userData.depthMat = flesh.depth; body.add(fm);

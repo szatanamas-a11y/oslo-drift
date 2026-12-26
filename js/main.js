@@ -9,7 +9,7 @@ import { buildBike } from './bike.js';
 import { buildTraffic } from './traffic.js';
 import { Pipeline, TIERS } from './render.js';
 import { Vis } from './vis.js';
-import { splitGeo } from './street.js';
+import { Virt, Trees } from './virt.js';
 import { Sound } from './audio.js';
 import { Haptics } from './haptics.js';
 
@@ -50,10 +50,10 @@ async function boot() {
   await step(.15, 'Liczę tekstury: asfalt, cegła, bruk'); const T = makeTextures(renderer, mobile ? 512 : 1024, mobile);
   await step(.35, 'Stawiam kwartały i Operahuset'); const C = buildCity(), W = C.world; C.vis = new Vis(C.polys); G.uCity.value = C.map; G.uCityR.value.copy(C.mapRect); { const { o, u } = C.opera; G.uOpera.value.set(o[0], o[1], u[0], u[1]); }
   await step(.55, 'Gaszę i zapalam latarnie'); const cityM = Mt.cityMaterial(T), surfM = Mt.surfaceMaterial(T);
-  const add = (g, m, ud = {}) => { const o = new THREE.Mesh(g, m); Object.assign(o.userData, ud); scene.add(o); o.matrixAutoUpdate = false; return o; }, details = [];
-  for (const b of C.chunks.values()) { add(b.geo(), cityM, { static: 1 }); if (b.detail) details.push(add(b.detail.geo(), cityM, { noRefl: 1 })); }
-  for (const [g, pts] of splitGeo(C.posts, 80)) C.vis.add(add(g, cityM, {}), pts); for (const [g] of splitGeo(C.surf, 110)) add(g, surfM, { noRefl: 1, noShadow: 1 });
-  { const m = Mt.surfaceMaterial(T); m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; for (const [g, pts] of splitGeo(C.marks, 110)) { const o = add(g, m, { noRefl: 1, noShadow: 1 }); o.renderOrder = 1; C.vis.add(o, pts); } }
+  const add = (g, m, ud = {}) => { const o = new THREE.Mesh(g, m); Object.assign(o.userData, ud); scene.add(o); o.matrixAutoUpdate = false; return o; }, virt = pipe.virt = new Virt(scene, C.vis);
+  { const B = [...C.chunks.values()]; virt.add(B.map(b => b.geo()), cityM, { far: true }); virt.add(B.filter(b => b.detail).map(b => b.detail.geo()), cityM, { refl: false, px: .8 }); }
+  virt.add([C.posts.geo()], cityM, { px: .22 }); virt.add([C.surf.geo()], surfM, { refl: false, shadow: false });
+  { const m = Mt.surfaceMaterial(T); m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; virt.add([C.marks.geo()], m, { refl: false, shadow: false, order: 1 }); }
   const sigM = Mt.signalMaterial(); add(C.signals.geo(), sigM, { noShadow: 1 });
   add(C.signs.geo(), Mt.signMaterial(signTexture()), { noShadow: 1 });
   { const m = new THREE.InstancedMesh(new THREE.SphereGeometry(.26, 6, 4).scale(1, .32, 1), Mt.bulbMaterial(), C.bulbs.length), O = new THREE.Object3D(); C.bulbs.forEach((b, i) => { O.position.set(b[0], b[1], b[2]); O.updateMatrix(); m.setMatrixAt(i, O.matrix); }); m.computeBoundingSphere(); m.userData.noShadow = 1; scene.add(m); }
@@ -79,9 +79,7 @@ async function boot() {
     const g = new Buf({ position: 3, normal: 3, uv: 2, aR: 1 }); let s = 5; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < 74; i++) { const a = R() * 6.283, u = R() * 2 - 1, r = Math.cbrt(R()) * .95, q = Math.sqrt(1 - u * u), n = new THREE.Vector3(Math.cos(a) * q, u, Math.sin(a) * q), c = new THREE.Vector3(n.x * r * 1.75, 4.7 + n.y * r * 2.15, n.z * r * 1.75), z = .75 + R() * .45, ax = new THREE.Vector3(R() - .5, R() - .5, R() - .5).normalize(), bx = new THREE.Vector3().crossVectors(ax, new THREE.Vector3(R() - .5, R() + .2, R() - .5)).normalize(); const N = n.clone().multiplyScalar(.85).add(new THREE.Vector3(0, .3, 0)).normalize(), P = (x, y) => { const p = c.clone().addScaledVector(ax, x * z).addScaledVector(bx, y * z); return { position: [p.x, p.y, p.z], normal: [N.x, N.y, N.z], uv: [x * .5 + .5, y * .5 + .5], aR: .35 + .65 * r }; }; const k = g.v(P(-1, -1)); g.v(P(1, -1)); g.v(P(1, 1)); g.v(P(-1, 1)); g.quad(k, k + 1, k + 2, k + 3); }
     const tr = newWall(), bark = { col: [.10, .085, .07], par: [0, .95, 0, 0] }; cyl(tr, 0, 0, 0, 3.4, .17, .1, 7, bark); for (let k = 0; k < 5; k++) { const a = k * 1.26; const b0 = tr.n; cyl(tr, 0, 0, 0, 2.2, .06, .03, 5, bark); for (let i = b0; i < tr.n; i++) { const p = tr.d.position, y = p[i * 3 + 1]; p[i * 3] += Math.cos(a) * y * .42; p[i * 3 + 2] += Math.sin(a) * y * .42; p[i * 3 + 1] = y * .9 + 2.9; } }
-    const leaf = leafTexture(), lm = Mt.leafMaterial(leaf), ld = Mt.leafDepth(leaf), lg = g.geo(), tg = tr.geo(), m = new Map(), O = new THREE.Object3D();
-    C.trees.forEach(t => { const k = Math.floor(t[0] / 100) + ',' + Math.floor(t[1] / 100); if (!m.has(k)) m.set(k, []); m.get(k).push(t); });
-    for (const l of m.values()) for (const [geo, mt] of [[tg, cityM], [lg, lm]]) { const I = new THREE.InstancedMesh(geo, mt, l.length); l.forEach((t, i) => { O.position.set(t[0], .1, t[1]); O.rotation.y = t[0] * 7; O.scale.set(t[2], t[2] * (1 + .16 * Math.sin(t[1])), t[2]); O.updateMatrix(); I.setMatrixAt(i, O.matrix); }); I.computeBoundingSphere(); if (mt === lm) I.userData.depthMat = ld; scene.add(I); C.vis.add(I, l); }
+    const leaf = leafTexture(), st = newWall(); cyl(st, 0, 0, 0, 4.4, .16, .08, 4, bark); pipe.trees = new Trees(renderer, scene, C.trees, { leaf: Mt.leafMaterial(leaf), leafDepth: Mt.leafDepth(leaf), bark: cityM, imp: Mt.leafImpostor(), bake: Mt.leafBake(leaf), crown: g.geo(), trunk: tr.geo(), stick: st.geo() });
   }
   function buildWater() {
     const b = new Buf({ position: 3, aD: 1 }), cs = C.coast, off = [-1, 5, 14, 34, 80, 400, 3800];
@@ -105,21 +103,23 @@ async function boot() {
     const m = new THREE.Mesh(g, Mt.puffMaterial()); m.frustumCulled = false; m.renderOrder = 5; Object.assign(m.userData, { noShadow: 1, noRefl: 1 }); scene.add(m); const ps = Array.from({ length: N }, () => ({ l: 0 })); let n = 0;
     const S = 520, sb = new THREE.BufferGeometry(), sp = new Float32Array(S * 12), sa = new Float32Array(S * 4), ss_ = new Float32Array(S * 4), ix = []; for (let i = 0; i < S; i++) { ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); ss_.set([-1, 1, 1, -1], i * 4); } sb.setIndex(ix); sb.setAttribute('position', new THREE.BufferAttribute(sp, 3)); sb.setAttribute('aA', new THREE.BufferAttribute(sa, 1)); sb.setAttribute('aS', new THREE.BufferAttribute(ss_, 1));
     const sk = new THREE.Mesh(sb, Mt.skidMaterial()); sk.frustumCulled = false; sk.renderOrder = 1.5; Object.assign(sk.userData, { noShadow: 1, noRefl: 1 }); scene.add(sk); let si = 0, last = null;
-    const TN = 64, TM = 7, tv = new THREE.Vector3(), tr = [], tp = new Float32Array(2 * TN * TM * 3), ta = new Float32Array(2 * TN * TM * 3), tg = new THREE.BufferGeometry(), ti = []; for (let s = 0; s < 2; s++) for (let i = 0; i < TN - 1; i++) for (let m = 0; m < TM - 1; m++) { const a = (s * TN + i) * TM + m, b = a + TM; ti.push(a, a + 1, b, a + 1, b + 1, b); } tg.setIndex(ti); tg.setAttribute('position', new THREE.BufferAttribute(tp, 3)); tg.setAttribute('aS', new THREE.BufferAttribute(ta, 3)); const tm = new THREE.Mesh(tg, Mt.trailMaterial()); tm.frustumCulled = false; tm.renderOrder = 6; tm.userData.noShadow = 1; scene.add(tm);
+    const TN = 38, TM = 7, TS = TN * 6, tv = new THREE.Vector3(), tr = [], spare = [], tA = new THREE.InstancedBufferAttribute(new Float32Array(TS * 4), 4), tB = new THREE.InstancedBufferAttribute(new Float32Array(TS * 4), 4), tg = new THREE.InstancedBufferGeometry(); tg.setAttribute('position', g.attributes.position); tg.setIndex([0, 1, 2, 0, 2, 3]); tg.setAttribute('iA', tA); tg.setAttribute('iB', tB); const tm = new THREE.Mesh(tg, Mt.trailMaterial()); tm.frustumCulled = false; tm.renderOrder = 6; tm.userData.noShadow = 1; scene.add(tm);
     return {
       puff(x, y, z, vx, vy, vz, s, gr, a, life, fall = 0) { const p = ps[n++ % N]; Object.assign(p, { x, y, z, vx, vy, vz, s, gr, a, fall, l: life, L: life, rot: Math.random() * 6, rv: Math.random() - .5, k: Math.random() }); },
       skid(x, y, z, yaw, a) {
         if (a < .04) { last = null; return; } const w = .058, rx = Math.cos(yaw), rz = -Math.sin(yaw), cur = [x - rx * w, y + .018, z - rz * w, x + rx * w, y + .018, z + rz * w, a]; if (!last) { last = cur; return; } if (Math.hypot(cur[0] - last[0], cur[2] - last[2]) < .22) return; if (Math.hypot(cur[0] - last[0], cur[2] - last[2]) > 4) { last = cur; return; }
         const i = si++ % S; sp.set([last[0], last[1], last[2], last[3], last[4], last[5], cur[3], cur[4], cur[5], cur[0], cur[1], cur[2]], i * 12); sa.set([last[6], last[6], a, a], i * 4); last = cur; sb.attributes.position.needsUpdate = sb.attributes.aA.needsUpdate = true;
       },
-      // smuga za tylnym światłem: kształt listew lampy przeciągnięty po torze jazdy; dalej od motocykla szerszy, bledszy i coraz bardziej rozmyty
-      trail(lamp, M, a, dt, TL) {
-        const S = lamp.length, q = { a, t: 0, D: 0, p: new Float32Array(S * TM * 3) }; lamp.forEach((l, s) => l.forEach((v, m) => tv.copy(v).applyMatrix4(M).toArray(q.p, (s * TM + m) * 3)));
-        for (const o of tr) o.t += dt; while (tr.length && tr[tr.length - 1].t > TL) tr.pop(); if (tr.length && (tr[0].p.length !== q.p.length || Math.hypot(tr[0].p[0] - q.p[0], tr[0].p[1] - q.p[1], tr[0].p[2] - q.p[2]) > 6)) tr.length = 0; if (a > .01 || tr.length) tr.unshift(q); if (tr.length > TN) tr.pop();
-        const n = tr.length; tm.visible = n > 2 && tr.some(o => o.a > .02); if (!tm.visible) return; let D = 0;
-        for (let i = 0; i < TN; i++) { const o = tr[Math.min(i, n - 1)], w = tr[Math.max(0, Math.min(i, n - 1) - 1)]; if (i && i < n) D += Math.hypot(o.p[0] - w.p[0], o.p[1] - w.p[1], o.p[2] - w.p[2]); const u = Math.min(1, D / 1.5), g = 1 + 1.5 * u, al = i < n ? o.a * (1 - o.t / TL) ** 1.3 * (1 - .85 * u ** .6) : 0;
-          for (let s = 0; s < S; s++) { const c = s * TM * 3, e = c + (TM - 1) * 3, x = (o.p[c] + o.p[e]) / 2, y = (o.p[c + 1] + o.p[e + 1]) / 2, z = (o.p[c + 2] + o.p[e + 2]) / 2; for (let m = 0; m < TM; m++) { const b = ((s * TN + i) * TM + m) * 3, k = c + m * 3; tp[b] = x + (o.p[k] - x) * g; tp[b + 1] = y + (o.p[k + 1] - y) * g; tp[b + 2] = z + (o.p[k + 2] - z) * g; ta[b] = m / (TM - 1) * 2 - 1; ta[b + 1] = al; ta[b + 2] = u; } } }
-        tg.setDrawRange(0, S * (TN - 1) * (TM - 1) * 6); tg.attributes.position.needsUpdate = tg.attributes.aS.needsUpdate = true;
+      // smuga za tylnym światłem: odbitki kształtu lampy wzdłuż toru jazdy, L metrów. Pierwsze 2 cm są ostre, dalej każda jest coraz mocniej rozmyta, aż zleje się z tłem
+      trail(lamp, M, a, L) {
+        const S = lamp.length, W = S * TM * 3, p = spare.pop() || new Float32Array(42); lamp.forEach((l, s) => l.forEach((v, m) => tv.copy(v).applyMatrix4(M).toArray(p, (s * TM + m) * 3)));
+        const far = o => Math.hypot(o.p[0] - p[0], o.p[1] - p[1], o.p[2] - p[2]); if (tr.length && (tr[0].W !== W || far(tr[0]) > 6)) tr.length = 0;
+        if (tr.length > 1 && far(tr[1]) < .02) { spare.push(tr[0].p); tr[0].p = p; } else tr.unshift({ p, d: 0, W }); let n = 1; for (; n < tr.length; n++) { const o = tr[n].p, q = tr[n - 1].p; tr[n].d = tr[n - 1].d + Math.hypot(o[0] - q[0], o[1] - q[1], o[2] - q[2]); if (tr[n].d > 7.5) { n++; break; } } while (tr.length > Math.min(n, 400)) spare.push(tr.pop().p);
+        const R = Math.min(L, tr[tr.length - 1].d); tm.visible = tr.length > 1 && R > .015 && a > .004; if (!tm.visible) return; let k = 1;
+        let q = 0; const X = tA.array, Y = tB.array;
+        for (let i = 0; i < TN; i++) { const w = (i + .5) / TN, d = R * w * w, dd = R * 2 * w / TN; while (k < tr.length - 1 && tr[k].d < d) k++; const A = tr[k - 1], B = tr[k], f = clamp((d - A.d) / Math.max(B.d - A.d, 1e-5), 0, 1), o = Math.max(0, d - .02), s = .0035 + .115 * o / (1 + .10 * o), al = a * .42 * dd * (1 - w * w) ** 1.2;
+          for (let l = 0; l < S; l++) for (let m = 0; m < 6; m += 2, q += 4) { const c = (l * TM + m) * 3; for (let v = 0; v < 3; v++) { X[q + v] = A.p[c + v] + (B.p[c + v] - A.p[c + v]) * f; Y[q + v] = A.p[c + 6 + v] + (B.p[c + 6 + v] - A.p[c + 6 + v]) * f; } X[q + 3] = s; Y[q + 3] = al; } }
+        tg.instanceCount = q / 4; tA.needsUpdate = tB.needsUpdate = true;
       },
       update(dt) { ps.forEach((p, i) => { if (p.l > 0) { p.l -= dt; p.vy -= p.fall * dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.fall && p.y < .02) p.l = Math.min(p.l, .04); p.z += p.vz * dt; const d = Math.exp((p.fall ? -.5 : -1.7) * dt); p.vx *= d; p.vy *= d; p.vz *= d; p.s += p.gr * dt; p.rot += p.rv * dt; const t = Math.max(0, p.l / p.L); P.setXYZW(i, p.x, p.y, p.z, p.s); Q.setXYZW(i, p.a * t * t * Math.min(1, (1 - t) * 9 + .15), p.rot, p.k, 0); } else { P.setXYZW(i, 0, -50, 0, 0); Q.setXYZW(i, 0, 0, 0, 0); } }); P.needsUpdate = Q.needsUpdate = true; },
     };
@@ -197,7 +197,8 @@ async function boot() {
     if (crash.wet && !crash.splash) { crash.splash = true; snd.hit(1.2, 900); hap.hit(260, 1); pipe.lens.splash(1); }
     if (crash.done || crash.real > 6 || press && !held && crash.real > .9) crash.out = (crash.out || 0) + real; if (crash.out) { fade = clamp((crash.out - (crash.done ? .35 : 0)) / .35, 0, 1); if (fade >= 1) { respawn(); fade = 1; } }
   }
-  const lite = () => { const q = phys.speed / phys.S.vmax; return clamp((q - .47) / .03, 0, 1) * (.22 + .78 * clamp((q - .5) / .48, 0, 1)); }; // smużenie świateł: od połowy prędkości maksymalnej, dalej coraz dłuższe
+  const lite = () => { const q = phys.speed / phys.S.vmax; return clamp((q - .44) / .54, 0, 1) ** 1.15; }; // smużenie świateł miasta: wchodzi płynnie przed połową prędkości maksymalnej, dalej coraz dłuższe
+  let tailQ = 0;
   function sim(real) {
     let dt = real; if (playing && crash.on) dt *= crash.pace(real);
     if (playing && crash.on) { readInput(); crashing(dt, real); }
@@ -226,7 +227,7 @@ async function boot() {
       const bump = Math.abs(phys.suspV); if (bump > .55 && phys.grounded && phys.landed < 1) hap.hit(24, clamp(bump * .5, .25, .8));
       hap.update(dt, Math.max(dr > .12 ? .16 + .42 * dr * clamp(vel / 12, .4, 1) : 0, phys.donut * .6, phys.burn > .3 ? .5 : 0, pR * spd * .7));
     }
-    if (playing) { bike.tailL.getWorldPosition(v4); const li = lite(), hot = clamp((li - .22) / .78, 0, 1); /* przy połowie prędkości ledwo widoczna, pełna dopiero przy maksymalnej */ fx.trail(bike.lamp, bike.frame.matrixWorld, li > 0 ? (.06 + .52 * hot ** 2.2) * Math.min(1, li / .22) : 0, dt, .12 + .46 * hot); }
+    if (playing) { const q = clamp(phys.speed / phys.S.vmax, 0, 1); tailQ += (q - tailQ) * Math.min(1, dt * 4); fx.trail(bike.lamp, bike.frame.matrixWorld, (.20 + .34 * tailQ) * (1 + .5 * G.uBrake.value) * clamp(phys.speed / 4, 0, 1), .04 + 3.2 * tailQ + 3.4 * tailQ * tailQ); /* bez progu: od pierwszych metrów krótka poświata, przy maksymalnej prędkości długa i rozmyta */ }
     pipe.lens.update(dt, playing ? vel : 0);
     fx.update(dt);
   }
@@ -237,12 +238,17 @@ async function boot() {
       cam.position.set(q[0], 1.18 + .05 * Math.sin(t * .27), q[1]); cam.up.set(0, 1, 0); cam.lookAt(w[0], .56, w[1]); cam.fov = por ? 52 : 36.5; }
     else { cam.position.set(...chase.pos); cam.up.set(0, 1, 0); cam.lookAt(...chase.look); cam.rotateZ(-chase.roll * -1); cam.fov = chase.fov; }
     cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-    bike.headL.getWorldPosition(G.uHeadP.value); G.uHeadD.value.set(0, -.085, 1).transformDirection(bike.steerIn.matrixWorld); bike.tailL.getWorldPosition(G.uTailP.value); G.uTailC.value.setRGB(1, .05, .03, THREE.LinearSRGBColorSpace).multiplyScalar(.25 + G.uBrake.value * .8 + (started ? .6 * lite() ** 2.5 : 0));
-    for (const d of details) { const s = d.geometry.boundingSphere; d.visible = s.center.distanceTo(cam.position) < s.radius + 75; }
+    bike.headL.getWorldPosition(G.uHeadP.value); G.uHeadD.value.set(0, -.085, 1).transformDirection(bike.steerIn.matrixWorld); bike.tailL.getWorldPosition(G.uTailP.value); G.uTailC.value.setRGB(1, .05, .03, THREE.LinearSRGBColorSpace).multiplyScalar(.25 + G.uBrake.value * .8 + .22 + (started ? .25 * tailQ : 0));
     const fy = started ? chase.yaw : 0, k = started ? 24 : 0; if (started) focus.set(phys.x + Math.sin(fy) * k, phys.y + 2, phys.z + Math.cos(fy) * k); else focus.set(stage3.S[0], 1, stage3.S[1]); renderer.info.reset();
     const fast = started ? clamp((phys.speed - 27.8) / 22.2, 0, 1) : 0; // 0 przy 100 km/h, 1 przy 180
     const more = started ? clamp((phys.speed - 50) / 27.8, 0, 1) : 0; // dalej rośnie aż do 280
-    pipe.render(cam, focus, { speed: (fast * (.75 + .60 * fast) + .30 * more) * (1 - .5 * phys.slide), rush: fast * (1 + .45 * more), lite: started ? lite() : 0, near: chase.dist * .956 + .55, fade, vis: C.vis, sh: started ? 0 : 5 });
+    pipe.render(cam, focus, { speed: (fast * (.75 + .60 * fast) + .30 * more) * (1 - .5 * phys.slide), rush: fast * (1 + .45 * more), lite: started ? lite() : 0, near: chase.dist * .956 + .55, fade, vis: C.vis, sh: started ? 0 : 5, dof: dofNow(), gi: started ? 1 - clamp((phys.speed - 12) / 12, 0, 1) : 1 });
+  }
+  // głębia ostrości [odległość ostrości, siła, największa plamka w wysokościach ekranu, ile metrów wokół jest całkiem ostre]: ekran wyboru i wypadek jak z portretowego obiektywu, w jeździe delikatnie i tylko z tyłu kadru
+  const dofV = [5, 0, 0, 0]; function dofNow() {
+    if (!started) { dofV[0] = Math.hypot(cam.position.x - stage3.S[0], cam.position.z - stage3.S[1]); dofV[1] = .024; dofV[2] = .015; dofV[3] = 1.15; }
+    else if (crash.on) { const p = crash.pos; dofV[0] = Math.max(1.2, Math.hypot(cam.position.x - p.x, cam.position.y - p.y, cam.position.z - p.z)); dofV[1] = .014; dofV[2] = .011; dofV[3] = .8; }
+    else { dofV[0] = 6; dofV[3] = 16; dofV[1] = .0042 * (1 - .8 * clamp(phys.speed / 30, 0, 1)); dofV[2] = .006; if (phys.speed > 30) return null; } return dofV;
   }
   function hud(dt) {
     const rr = clamp(phys.rpm / (phys.S.top * 1.068), 0, 1); $('rpm').style.strokeDasharray = `${(rr * 100).toFixed(1)} 1000`; $('dash').classList.toggle('lim', phys.rpm > phys.S.up);

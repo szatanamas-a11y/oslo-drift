@@ -221,6 +221,17 @@ export function leafMaterial(tex) {
         oCol=vec4(c,1.); }`,
   });
 }
+// korona drzewa z daleka: bake zapisuje jasność liści i normalne z danej strony, impostor odtwarza z nich to samo światło
+export const leafBake = tex => mat({ side: THREE.DoubleSide, uniforms: { tL: { value: tex } }, vertexShader: 'in float aR; out vec2 vUv; out vec3 vN; out float vR; void main(){ vUv=uv; vR=aR; vN=(viewMatrix*vec4(normal,0.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }', fragmentShader: OUT + 'in vec2 vUv; in vec3 vN; in float vR; uniform sampler2D tL; void main(){ vec4 t=texture(tL,vUv); if(t.a<.42) discard; vec3 n=normalize(vN); oCol=vec4(t.r*(.55+.45*vR),n.xy*.5+.5,1.); }' });
+export function leafImpostor() {
+  return mat({ side: THREE.DoubleSide, uniforms: { tI: { value: null } },
+    vertexShader: `out vec3 vW; out vec2 vUv; flat out vec3 vRt; flat out float vI; void main(){ vec3 c=instanceMatrix[3].xyz; vec2 d=normalize(cameraPosition.xz-c.xz); vec3 rt=vec3(d.y,0.,-d.x); float sx=length(instanceMatrix[0].xyz),sy=length(instanceMatrix[1].xyz); vRt=rt; vW=c+rt*position.x*sx+vec3(0.,position.y*sy,0.); vI=fract(c.x*.137+c.z*.071);
+      float ry=atan(-instanceMatrix[0].z,instanceMatrix[0].x),a=atan(d.x,d.y)-ry,v=mod(floor(a/.7853982+.5),8.); vUv=vec2((v+uv.x)/8.,uv.y); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
+    fragmentShader: COMMON + OUT + `in vec3 vW; in vec2 vUv; flat in vec3 vRt; flat in float vI; uniform sampler2D tI;
+      void main(){ vec4 t=texture(tI,vUv,-.5); if(t.a<.36) discard; vec2 xy=(t.gb-.5)*2.; vec3 F=cross(vRt,vec3(0,1,0)),V=normalize(cameraPosition-vW),N=normalize(vRt*xy.x+vec3(0,1,0)*xy.y+F*sqrt(max(1.-dot(xy,xy),.02)));
+        Surf s; float vR=.8; vec3 au=mix(vec3(.55,.30,.045),vec3(.62,.42,.07),vR),gr=mix(vec3(.10,.16,.03),vec3(.2,.24,.05),vR); s.alb=mix(gr,au,smoothstep(.25,.75,vI+.25*(vR-.5)))*(.35+.80*t.r)*(.55+.45*smoothstep(-.9,.6,N.y)); s.n=N; s.rough=.75; s.metal=0.; s.ao=.55+.45*vR; s.spec=.6; s.emi=vec3(0.);
+        vec3 c=shade(s,vW,vec3(0,1,0),V,vec3(0.),0.,.25); float bk=pow(max(dot(-V,uSunDir),0.),3.); c+=s.alb*uSunCol*(.10+bk*.5)*sunShadow(vW,vec3(0,1,0)); oCol=vec4(c,1.); }` });
+}
 export function leafDepth(tex) {
   return mat({ side: THREE.DoubleSide, uniforms: { tL: { value: tex } }, vertexShader: VERT_COMMON + 'out vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*viewMatrix*wpos(); }', fragmentShader: OUT + 'in vec2 vUv; uniform sampler2D tL; void main(){ if(texture(tL,vUv).a<.42) discard; oCol=vec4(1.); }' });
 }
@@ -291,6 +302,7 @@ export function paintMaterial(defines = {}) {
       void main(){ vec4 w=wpos(); vW=w.xyz; vN=wnrm(normal); vC=aCol; vM=aMat; vA=aAO; vL=position; vUv=uv;
         #ifdef PHOTO
           vM=vec4(0.,.5,0.,20.); vA=1.; vC=vec3(.5); vT=aT; vTm=aTm;
+          { vec3 q=position; float in_=dot(vec2(q.x/.155,(q.z+.005)/.108),vec2(q.x/.155,(q.z+.005)/.108)); bool body=max(aJ.x,aJ.y)+aJ.z<.02; if(q.z<.06&&abs(q.x)<.18&&q.y>1.08&&q.y<1.30&&(body?q.y<1.195:in_<.62)) vA=mix(1.,.0,smoothstep(1.10,1.155,q.y)); } // wnętrze kurtki: im głębiej pod nią, tym ciemniej
         #elif defined(SKIN)
           vL=aRest;
         #endif
@@ -461,7 +473,7 @@ export function paintMaterial(defines = {}) {
         #ifdef RIDER
         s.emi=vec3(0.); kick=0.;
         #endif
-        if(k==5) s.emi=vC*vM.z*(.35+uBrake*1.6);
+        if(k==5) s.emi=vC*vM.z*(.62+uBrake*1.5);
         else if(k==6) s.emi=vC*vM.z*(.25+uLamp);
         #ifdef PHOTO
         else if(k==20){ // faktura zdjęta z planszy: przód, tył i bok mieszane według kierunku powierzchni
@@ -475,7 +487,7 @@ export function paintMaterial(defines = {}) {
             vec2 fw=vec2(length(ax+vy),length(ax-vy)),w=vec2(.056)+.05*pow(vec2(1.)-min(d*2.,1.),vec2(3.)); vec2 e=max(fw*.75,vec2(.012)),l2=smoothstep(w+e,w-e,vec2(.5)-d)*min(vec2(1.),w*2./max(fw,1e-4)+step(fw,w*2.));
             float bare=smoothstep(.10,.18,c.r)*smoothstep(1.12,1.35,c.r/max(c.b,.01))*(1.-smoothstep(3.4,4.6,c.r/max(c.g,.01)));
             float st=min(length(lx)/max(length(dFdx(vW)),1e-6),length(ly)/max(length(dFdy(vW)),1e-6)); knit=max(l2.x,l2.y)*bare*smoothstep(.22,.50,st); c=mix(c,vec3(.012,.011,.013),knit*.94); }
-          s.alb=min(c,vec3(1.))*.80; s.rough=clamp(mix(vTm.z,.75,knit),.18,1.); s.ao=clamp(vTm.w,.2,1.); s.spec=1.; s.metal=0.; }
+          s.alb=min(c,vec3(1.))*.80*(.03+.97*vA*vA); s.rough=clamp(mix(vTm.z,.75,knit),.18,1.); s.ao=clamp(vTm.w,.2,1.); s.spec=vA; s.metal=0.; }
         #endif
         else if(k==0){ s.rough*=.85+.3*tnoise(vL.xy*50.+vL.z*40.); }
         s.n=N; vec3 c=shade(s,vW,gn,V,vec3(0.),0.,kick); oCol=vec4(min(c,vec3(45.)),1.); }`,
@@ -498,8 +510,11 @@ export function puffMaterial() {
 }
 
 // smuga za tylnym światłem: wstęga zwrócona do kamery, gorący rdzeń i miękka czerwona poświata
+// smuga tylnego światła: odcinek lampy splątany z rozmyciem o promieniu s; każda kolejna odbitka jest bardziej nieostra
 export function trailMaterial() {
   return mat({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    vertexShader: `in vec3 aS; out vec3 vS; out float vZ; void main(){ vS=aS; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); vZ=gl_Position.w; }`,
-    fragmentShader: OUT + `in vec3 vS; in float vZ; void main(){ float s=abs(vS.x),u=vS.z; float f=mix(smoothstep(1.,.45,s),exp(-s*s*3.6)*smoothstep(1.,.4,s),smoothstep(0.,.30,u)); float a=vS.y*f*smoothstep(.26,.7,vZ); vec3 c=mix(vec3(1.9,.13,.07),vec3(1.25,.018,.012),smoothstep(0.,.12,u)); oCol=vec4(c*a,1.); }` });
+    vertexShader: `in vec4 iA,iB; out vec2 vP; flat out vec3 vQ; out float vZ; void main(){ vec3 a=(viewMatrix*vec4(iA.xyz,1.)).xyz,b=(viewMatrix*vec4(iB.xyz,1.)).xyz; vec2 d=b.xy-a.xy; float l=max(length(d),1e-5); d/=l; float s=iA.w,e=s*3.2; float x=mix(-e,l+e,position.x*.5+.5),y=position.y*e; vP=vec2(x,y); vQ=vec3(l,s,iB.w);
+      vec3 p=mix(a,b,clamp(x/l,0.,1.)); p.xy=a.xy+d*x+vec2(-d.y,d.x)*y; gl_Position=projectionMatrix*vec4(p,1.); vZ=-p.z; }`,
+    fragmentShader: OUT + `in vec2 vP; flat in vec3 vQ; in float vZ; float erf(float x){ return tanh(1.2*x)*1.0; }
+      void main(){ float s=vQ.y,k=.7071/s; float f=exp(-vP.y*vP.y*k*k)*.5*(erf(vP.x*k)-erf((vP.x-vQ.x)*k))*.399/s; vec3 c=mix(vec3(1.9,.13,.07),vec3(1.2,.020,.014),smoothstep(.004,.03,s)); oCol=vec4(c*f*vQ.z*smoothstep(.26,.7,vZ),1.); }` });
 }

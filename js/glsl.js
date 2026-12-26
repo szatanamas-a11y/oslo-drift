@@ -157,11 +157,13 @@ uniform mat4 uB[NB];
 mat4 skinM(){ return uB[int(aBi.x+.5)]*aBw.x+uB[int(aBi.y+.5)]*aBw.y+uB[int(aBi.z+.5)]*aBw.z+uB[int(aBi.w+.5)]*aBw.w; }
 #endif
 #ifdef PHOTO
-in vec4 aJ; uniform vec4 uWind; // x siła wiatru 0..1, z faza powolnego oddechu
-// gruba skóra: kurtka nadyma się jako jedna sztywna skorupa i podjeżdża na plecach; wierzch i podszewka idą razem, bez fałdek
+in vec4 aJ; uniform vec4 uWind; // x siła wiatru 0..1, z faza powolnego oddechu, y i w: wychylenie całej poły i jej skręt na boki (sprężyny liczone w rider.js)
+// gruba skóra: kurtka nadyma się jako jedna sztywna skorupa, a poły biją jak na zawiasie: całe, ciężko, bez fałdek; wierzch i podszewka idą razem
 vec3 jk(vec3 q){ float w=uWind.x*(1.+.035*sin(uWind.z)),bk=smoothstep(.06,-.04,q.z),up=smoothstep(1.34,1.15,q.y); vec2 a=q.xz-vec2(0.,.03); a/=max(length(a),.03);
-  vec3 o=vec3(a.x,0.,a.y)*mix(.018,.046,bk)*up*aJ.x; o.y+=.060*bk*smoothstep(1.30,1.09,q.y)*aJ.x;
-  o+=vec3(clamp(q.x*14.,-1.,1.)*.030,.006,.030)*aJ.z; return (o+vec3(0.,.004,-.005)*aJ.w)*w; }
+  vec3 o=vec3(a.x,0.,a.y)*mix(.018,.046,bk)*up*aJ.x; o.y+=.050*bk*smoothstep(1.30,1.09,q.y)*aJ.x;
+  o+=vec3(clamp(q.x*14.,-1.,1.)*.030,.006,.030)*aJ.z; o=(o+vec3(0.,.004,-.005)*aJ.w)*w;
+  float hg=smoothstep(1.33,1.07,q.y); hg*=hg; float sd=clamp(q.x*6.,-1.,1.),f=uWind.y+uWind.w*sd; // zawias na wysokości łopatek
+  o+=(vec3(a.x*.014,.012*bk+.004,a.y*mix(.010,.027,bk))*hg*aJ.x+vec3(sd*.030,.010,.022)*aJ.z)*f; return o; }
 vec3 jkN(vec3 q,vec3 n){ if(aJ.x+aJ.z<.004) return n; vec3 t=normalize(cross(abs(n.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.),n)),b=cross(n,t),o=jk(q); float e=.012; return normalize(n-t*dot(n,jk(q+t*e)-o)/e-b*dot(n,jk(q+b*e)-o)/e); }
 #endif
 vec4 wpos(){
