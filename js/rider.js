@@ -1,7 +1,7 @@
 // Kierowca: przekroje rozpięte wzdłuż kości (loft) z fałdami i szwami, twarde ochraniacze z faz,
 // osobno ruchome biodra, klatka, głowa, ręce, dłonie, nogi i stopy. Ruch napędzają sprężyny.
 import * as THREE from 'three';
-import { Buf } from './city.js';
+import { Buf } from './shapes.js';
 import { PAINT, M as M0, T, addGeo, tube, rod, bx, sdfMesh, smin, smax, rbox, ell } from './bike.js';
 import { buildBody, BONES } from './body.js';
 import RD5 from './rd5.js';
@@ -221,7 +221,7 @@ export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl
     limbs.forEach((l, j) => {
       const s = l.s, a = sh(l), c = hands[j], inS = Math.sign(lead || 1) === s ? 1 : 0;
       // łokcie: na zewnątrz i lekko w dół, wewnętrzny opada w zakręcie, wiatr i nierówności nimi poruszają
-      pole.set(s * ((girl ? .42 : .80) + .45 * dr + (girl ? .08 : .30) * acc - .25 * cor * inS + .10 * nz(t, 2.7, s) * wind + .05 * nz(t, .7, s * 2) * calm), (girl ? -.95 : -.78) + .70 * dr + .15 * acc - .25 * cor * inS + .20 * cor * (1 - inS) - .25 * slow + .10 * nz(t, 3.3, s * 4) * wind - .5 * l.off, -.40 - .5 * l.off); ik(a, c, uA, lA, pole, K1); fw3.set(-s * .25, .35, 1); orient(l.arm[0], a, K1, fw3); orient(l.arm[1], K1, c, fw3.set(-s * .7, .25, .7));
+      pole.set(s * ((girl ? .16 : .80) + (girl ? .25 : .45) * dr + (girl ? .04 : .30) * acc - .25 * cor * inS + .10 * nz(t, 2.7, s) * wind + .05 * nz(t, .7, s * 2) * calm), (girl ? -.95 : -.78) + .70 * dr + .15 * acc - .25 * cor * inS + .20 * cor * (1 - inS) - .25 * slow + .10 * nz(t, 3.3, s * 4) * wind - .5 * l.off, -.40 - .5 * l.off); ik(a, c, uA, lA, pole, K1); fw3.set(-s * .25, .35, 1); orient(l.arm[0], a, K1, fw3); orient(l.arm[1], K1, c, fw3.set(-s * .7, .25, .7));
       if (l.off > .001) { stI.copy(stM).invert(); hv.copy(c).sub(PIV).applyMatrix4(stI).add(PIV); l.hand.position.copy(hv); vy.set(0, 1, 0).applyQuaternion(l.leg[0].quaternion); q1.setFromUnitVectors(Z1, vy); l.hand.quaternion.copy(q0).slerp(q1, l.off * .9); } else { l.hand.position.copy(l.wr); l.hand.quaternion.copy(q0); }
       // kolano wewnętrzne wychodzi od razu z gałką, zewnętrzne dociska bak; w drifcie i kółkach noga idzie na asfalt
       const side = Math.sign(p.lean || 1) === s, out = side ? mx(cl((dr - .18) * 1.6) * (sp > 3 || dn > .2 ? 1 : 0), dn) : 0, stop = s === fS ? slow * (1 - dn) * (air ? 0 : 1) : 0;

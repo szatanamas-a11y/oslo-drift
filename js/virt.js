@@ -57,11 +57,11 @@ export class Virt {
 }
 
 // Drzewa: jedna pula na bliskie (pełna korona) i jedna na dalekie (impostor: płaska kartka z koroną sfotografowaną z 8 stron).
-const FAR = 62, IW = 5.6, IH = 6, IY = 4.75;
+const FAR = 62;
 export class Trees {
   constructor(r, scene, list, m) { // m: { leaf, leafDepth, bark, imp, bake, crown, trunk, stick }
-    this.on = true; this.scr = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.s = new THREE.Sphere(); const n = list.length, O = new THREE.Object3D(); this.M = new Float32Array(n * 16);
-    this.t = list.map((t, i) => { O.position.set(t[0], .1, t[1]); O.rotation.y = t[0] * 7; O.scale.set(t[2], t[2] * (1 + .16 * Math.sin(t[1])), t[2]); O.updateMatrix(); O.matrix.toArray(this.M, i * 16); return [t[0], t[1], t[2] * 8.2]; });
+    const [IW, IH, IY] = m.box; this.on = true; this.scr = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.s = new THREE.Sphere(); const n = list.length, O = new THREE.Object3D(); this.M = new Float32Array(n * 16);
+    this.t = list.map((t, i) => { O.position.set(t[0], t[3] ?? .1, t[1]); O.rotation.y = t[0] * 7; O.scale.set(t[2], t[2] * (1 + .16 * Math.sin(t[1])), t[2]); O.updateMatrix(); O.matrix.toArray(this.M, i * 16); return [t[0], t[1], t[2] * 8.2, t[3] || 0]; });
     const pl = new THREE.PlaneGeometry(IW, IH).translate(0, IY, 0), mk = (g, mat, ud) => { const I = new THREE.InstancedMesh(g, mat, n); I.instanceMatrix.setUsage(THREE.DynamicDrawUsage); I.frustumCulled = false; I.count = 0; Object.assign(I.userData, ud); scene.add(I); return I; };
     this.near = [mk(m.crown, m.leaf, { depthMat: m.leafDepth }), mk(m.trunk, m.bark, {})]; this.far = [mk(pl, m.imp, { noShadow: 1 }), mk(m.stick, m.bark, { noShadow: 1 })];
     const rt = new THREE.WebGLRenderTarget(1024, 144, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: true }), sc = new THREE.Scene(), o = new THREE.Mesh(m.crown, m.bake), c = new THREE.OrthographicCamera(-IW / 2, IW / 2, IH / 2, -IH / 2, .1, 40), cc = r.getClearColor(new THREE.Color()), ca = r.getClearAlpha(), ac = r.autoClear; o.frustumCulled = false; sc.add(o); r.autoClear = false;
@@ -69,7 +69,7 @@ export class Trees {
   }
   update(cam, vis) {
     this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse.copy(cam.matrixWorld).invert()); this.scr.setFromProjectionMatrix(this.pm); const e = cam.matrixWorld.elements, x = e[12], z = e[14]; let a = 0, b = 0;
-    for (let i = 0; i < this.t.length; i++) { const [tx, tz, h] = this.t[i], d = Math.hypot(tx - x, tz - z), far = this.on && d > FAR; if (d > 60) { this.s.center.set(tx, h / 2, tz); this.s.radius = h * .75; if (!this.scr.intersectsSphere(this.s) || vis && vis.lx !== undefined && vis.hid(tx, tz, 4, h)) continue; }
+    for (let i = 0; i < this.t.length; i++) { const [tx, tz, h, ty] = this.t[i], d = Math.hypot(tx - x, tz - z), far = this.on && d > FAR; if (d > 900) continue; if (d > 60) { this.s.center.set(tx, ty + h / 2, tz); this.s.radius = h * .75; if (!this.scr.intersectsSphere(this.s) || vis && vis.lx !== undefined && vis.hid(tx, tz, 4, h)) continue; }
       const L = far ? this.far : this.near, k = (far ? b++ : a++) * 16; for (const I of L) for (let q = 0; q < 16; q++) I.instanceMatrix.array[k + q] = this.M[i * 16 + q]; }
     for (const [L, n] of [[this.near, a], [this.far, b]]) for (const I of L) { I.count = n; I.instanceMatrix.clearUpdateRanges(); I.instanceMatrix.addUpdateRange(0, n * 16); I.instanceMatrix.needsUpdate = true; }
     this.n = [a, b];

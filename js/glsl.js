@@ -16,10 +16,10 @@ float tnoise(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return textureLod(
 float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*tnoise(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=.5; } return s; }
 #define PI 3.14159265
 uniform vec3 uSunDir,uSunCol,uZen,uHor,uGlow,uGnd,uRim;
-uniform float uTime,uLamp,uWet,uCaus;
+uniform float uTime,uLamp,uWet,uOffZ;
 uniform highp sampler2DShadow uShNear,uShFar;
 uniform mat4 uShNearM,uShFarM;
-uniform sampler2D uCity;       // rgb: światło latarni na ziemi, a: widoczność nieba (AO miasta)
+uniform sampler2D uCity;       // rgb: światło latarni na ziemi, a: widoczność nieba
 uniform vec4 uCityR;           // minx, minz, 1/sx, 1/sz
 uniform vec3 uHeadP,uHeadD,uHeadC,uTailP,uTailC;
 
@@ -75,15 +75,6 @@ float ggx(float nh,float a){ float d=nh*nh*(a*a-1.)+1.; return a*a/(PI*d*d+1e-5)
 float vis_(float nl,float nv,float a){ float k=a*.5+.04; return .25/((nl*(1.-k)+k)*(nv*(1.-k)+k)); }
 vec3 fSchlick(vec3 f0,float c){ return f0+(1.-f0)*pow(1.-c,5.); }
 
-// Kaustyka: suma fal składanych przez zaburzanie dziedziny
-float caustic(vec2 p){
-  p=mod(p*1.1,6.28318)-250.; vec2 i=p; float c=1.,T=uTime*.55+23.;
-  for(int n=0;n<4;n++){ float t=T*(1.-3.5/float(n+1));
-    i=p+vec2(cos(t-i.x)+sin(t+i.y),sin(t-i.y)+cos(t+i.x));
-    c+=1./length(vec2(p.x/(sin(i.x+t)/.005),p.y/(cos(i.y+t)/.005))); }
-  c/=4.; c=1.17-pow(c,1.4); return pow(abs(c),8.);
-}
-
 // widoczność Smitha z korelacją wysokości; całkowany współczynnik odbicia otoczenia (Karis); połysk włókien (Charlie)
 float visS(float nl,float nv,float a){ float a2=a*a; return .5/(nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2)+1e-4); }
 vec2 envAB(float nv,float r){ vec4 q=r*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04); float k=min(q.x*q.x,exp2(-9.28*nv))*q.x+q.y; return vec2(-1.04,1.04)*k+q.zw; }
@@ -91,8 +82,7 @@ float charlie(float nh,float r){ float i=1./max(r,.07),s=max(1.-nh*nh,.008); ret
 // światła ulicy w lakierze: promień odbity trafia w płaszczyznę latarni (mapa miasta wie, gdzie która świeci) albo w fasadę z oświetlonymi oknami
 vec3 street(vec3 p,vec3 r){
   vec3 c=vec3(0.); float up=smoothstep(.03,.22,r.y);
-  if(up>0.){ float t=min((7.4-p.y)/max(r.y,.03),70.); vec3 m=texture(uCity,(p.xz+r.xz*t-uCityR.xy)*uCityR.zw).rgb; float l=max(m.r,max(m.g,m.b)); c=m*l*l*up*exp(-t*.025)*11.; }
-  float h=max(length(r.xz),.15); vec3 q=p+r*(9.5/h); if(q.y>.6&&q.y<17.){ vec2 u=vec2(dot(q.xz,vec2(.37,.31)),(q.y-.6)*.3),f=abs(fract(u)-.5); vec2 id=floor(u); c+=vec3(1.,.70,.40)*step(.52,h21(id))*(.5+h21(id+7.))*smoothstep(.40,.28,f.x)*smoothstep(.42,.30,f.y)*4.5*(1.-.8*step(1.,id.y)*step(h21(id+3.),.4)); }
+  if(up>0.){ float t=min((9.9-p.y)/max(r.y,.03),70.); vec3 m=texture(uCity,(p.xz+r.xz*t-uCityR.xy)*uCityR.zw).rgb; float l=max(m.r,max(m.g,m.b)); c=m*l*l*up*exp(-t*.025)*11.; }
   return c*uLamp; }
 float gCoat=0.,gSheen=0.; // dodatkowe warstwy materiału: bezbarwny lakier i meszek tkaniny
 struct Surf{ vec3 alb,n,emi; float rough,metal,ao,spec; };
@@ -155,17 +145,6 @@ vec3 shade(Surf s,vec3 wp,vec3 gn,vec3 v,vec3 reflCol,float reflK,float kick){
   return col+s.emi;
 }
 // kaustyka na wszystkim, co jest pod wodą albo tuż nad nią przy nabrzeżu
-vec3 waterFx(vec3 col,vec3 alb,vec3 wp,vec3 n,float sh){
-  float y=wp.y+1.1;                   // lustro wody jest na -1.1
-  if(uCaus<.5||y>2.2) return col;
-  vec2 q=wp.xz*.42+n.xz*wp.y*.5;
-  float c=caustic(abs(n.y)<.5?vec2(dot(wp.xz,vec2(.42,.31)),wp.y*.75):q);
-  if(y<0.){
-    float depth=-y; vec3 ab=exp(-depth*vec3(.62,.2,.16));
-    return col*ab+max(alb,vec3(.18))*(uSunCol*.42+uHor*1.1)*c*2.2*ab*smoothstep(0.,.35,depth);
-  }
-  return col+alb*(uSunCol*.34+uHor*1.2+uLamp*vec3(.25,.2,.12))*c*exp(-y*1.25)*(abs(n.y)<.5?1.:0.);
-}
 `;
 
 export const VERT_COMMON = /* glsl */`

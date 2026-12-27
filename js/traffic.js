@@ -1,91 +1,77 @@
-// Ruch uliczny: auta na siatce ulic, dwa tramwaje na pętli, zaparkowane samochody.
+// Ruch na autostradzie zgodny z przepisami: limit 110 km/h, bezpieczny odstęp, jazda prawym pasem, wyprzedzanie lewym z kierunkowskazem.
+// Auta są pulą stałej wielkości: kto wyjedzie poza zasięg, wraca przed albo za motocykl.
 import * as THREE from 'three';
-import { Buf } from './city.js';
-import { phase } from './street.js';
-import { PAINT, M, addGeo } from './bike.js';
+import { L, LANES, BAY, at, inv, yawAt } from './road.js';
+import { carGeo, carBox, MIX, COLORS, KINDS } from './cars.js';
 
-const T4 = (x, y, z, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
-const P = [[1, 1, 1], [0, .24, 0, 4]], GL = [[.012, .014, .017], [0, .06, 0, 0]], TR = [[.02, .02, .022], [0, .6, 0, 0]];
-function loft(b, st, seg, mats) {                       // st[i] = lista punktów przekroju (połówka), lustro w x
-  for (const s of [1, -1]) for (let q = 0; q < seg; q++) {
-    const row = st.map(c => [c.p[q], c.p[q + 1], c.z]), N = [];
-    for (let i = 0; i < st.length - 1; i++) { const a = row[i], c = row[i + 1]; const A = new THREE.Vector3(a[0][0], a[0][1], a[2]), B = new THREE.Vector3(a[1][0], a[1][1], a[2]), C = new THREE.Vector3(c[0][0], c[0][1], c[2]), D = new THREE.Vector3(c[1][0], c[1][1], c[2]); const n = D.sub(A).cross(B.sub(C)).normalize(); if (n.lengthSq() < .5) n.set(0, 1, 0); N.push(n); }
-    for (let i = 0; i < st.length - 1; i++) {
-      const m = mats(q, i), sm = k => { const n = N[i].clone(); if (N[k] && N[k].dot(N[i]) > .55 && mats(q, k) === m) n.add(N[k]); return n.normalize(); }, n0 = sm(i - 1), n1 = sm(i + 1), i0 = b.n;
-      for (const [pt, z, n] of [[row[i][0], row[i][2], n0], [row[i][1], row[i][2], n0], [row[i + 1][1], row[i + 1][2], n1], [row[i + 1][0], row[i + 1][2], n1]]) b.v({ position: [pt[0] * s, pt[1], z], normal: [n.x * s, n.y, n.z], uv: [0, 0], aCol: m[0], aMat: m[1], aAO: .45 + .55 * Math.min(1, pt[1] / .7) });
-      s > 0 ? b.quad(i0, i0 + 3, i0 + 2, i0 + 1) : b.quad(i0, i0 + 1, i0 + 2, i0 + 3);
+const AHEAD = 760, BEHIND = -260, V = [23.5, 27, 30.4], clamp = (v, a, b) => Math.min(b, Math.max(a, v)); // prędkości pasów: 85, 97, 109 km/h
+const rel = (a, b) => ((a - b + L * 1.5) % L) - L / 2;
+export function buildTraffic(paint, pools, blob, scene, nOwn = 46, nOpp = 30, nIdle = 3) {
+  const rnd = Math.random, col = new THREE.Color(), O = new THREE.Object3D(), bag = MIX.flatMap(([k, n]) => Array(n).fill(k)), cars = []; let bi = 0; for (let i = bag.length - 1; i > 0; i--) { const j = rnd() * (i + 1) | 0; [bag[i], bag[j]] = [bag[j], bag[i]]; }
+  const G = Object.fromEntries(KINDS.map(k => [k, [carGeo(k), carGeo(k, true)]])), N = nOwn + nOpp + nIdle, mesh = {};
+  for (const k of KINDS) mesh[k] = [0, 1].map(q => { const m = new THREE.InstancedMesh(G[k][q], paint, N); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; if (!q) m.userData.lod = G[k]; scene.add(m); return m; });
+  const pool = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), pools, N * 2); pool.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 6), 3); pool.instanceMatrix.setUsage(THREE.DynamicDrawUsage); pool.instanceColor.setUsage(THREE.DynamicDrawUsage); pool.frustumCulled = false; pool.count = 0; pool.renderOrder = 1.6; Object.assign(pool.userData, { noShadow: 1, noRefl: 1 }); scene.add(pool);
+  const under = new THREE.InstancedMesh(pool.geometry, blob, N); under.instanceMatrix.setUsage(THREE.DynamicDrawUsage); under.frustumCulled = false; under.count = 0; under.renderOrder = 1.4; Object.assign(under.userData, { noShadow: 1, noRefl: 1 }); scene.add(under);
+  const paintOf = k => { const l = k.startsWith('model') ? COLORS.tesla : k === 'sprinter' ? COLORS.van : COLORS.def; col.set(l[rnd() * l.length | 0]); return [Math.min(.98, col.r), Math.min(.98, col.g), Math.min(.98, col.b)]; };
+  const make = opp => { const kind = bag[bi++ % bag.length], [hl, hw, h] = carBox(kind); return { kind, hl, hw, h, col: paintOf(kind), opp, lane: 0, to: 0, from: 0, lat: 1, sig: 0, blink: 0, think: rnd() * 1.2, brk: 0, v: 25, v0: 25, s: 0, x: 0, z: 0, yaw: 0, u: 0, acc: 0, bias: (rnd() - .5) * .3, box: { van: h > 1.5 } }; };
+  for (let i = 0; i < N; i++) cars.push(make(i >= nOwn && i < nOwn + nOpp));
+  const own = cars.slice(0, nOwn), opp = cars.slice(nOwn, nOwn + nOpp), idle = cars.slice(nOwn + nOpp), uOf = (c, l) => LANES[l] * (c.opp ? -1 : 1);
+  const setLane = (c, l) => { c.lane = c.to = c.from = l; c.lat = 1; c.sig = 0; c.blink = 0; c.v0 = (V[l] + (rnd() - .5) * 2.4) * (c.kind === 'sprinter' ? .94 : 1); c.v0 = Math.min(c.v0, 30.5); c.v = c.v0; };
+  // odległość do sąsiadów na danym pasie: [luka z przodu, prędkość z przodu, luka z tyłu, prędkość z tyłu]
+  const P = { s: 0, u: 0, v: 0, hl: 1.05, on: false }, F = new Float64Array(4);
+  const scan = (c, list, lane) => {
+    F[0] = F[2] = 999; F[1] = F[3] = c.v; const d = c.opp ? -1 : 1, u = uOf(c, lane);
+    const see = (s, v, hl) => { const q = rel(s, c.s) * d; if (q > 0) { const g = q - hl - c.hl; if (g < F[0]) { F[0] = g; F[1] = v; } } else { const g = -q - hl - c.hl; if (g < F[2]) { F[2] = g; F[3] = v; } } };
+    for (const o of list) if (o !== c && (o.lane === lane || o.to === lane)) see(o.s, o.v, o.hl);
+    if (P.on && Math.abs(P.u - u) < 1.75) see(P.s, P.v * d, P.hl); return F;
+  };
+  const place = (c, list, s0, lo, hi) => { // wolne miejsce w podanym zakresie
+    for (let k = 0; k < 14; k++) { const l = c.kind === 'sprinter' ? (rnd() < .7 ? 0 : 1) : [0, 0, 1, 1, 1, 2, 2][rnd() * 7 | 0]; c.s = s0 + lo + (hi - lo) * rnd(); setLane(c, l); scan(c, list, l); if (F[0] > 16 && F[2] > 16) return; }
+    c.s = s0 + L / 2; // brak miejsca: czeka daleko stąd i próbuje w następnej klatce
+  };
+  // zepsute auta na poboczu, na awaryjnych: pobocze nie jest wolnym pasem. Omijają zatoki i siebie nawzajem.
+  const park = (c, s0, lo, hi) => { c.haz = 1; c.v = c.acc = 0; c.brk = 0; for (let k = 0; k < 20; k++) { c.s = (((s0 + lo + (hi - lo) * rnd()) % L) + L) % L; if (BAY.every(b => Math.abs(rel(c.s, b)) > 170) && idle.every(o => o === c || Math.abs(rel(o.s, c.s)) > 170)) return; } c.s = s0 + L / 2; };
+  const clear = s => { for (const c of idle) if (Math.abs(rel(c.s, s)) < 60) park(c, s, 380, AHEAD); }; // przed powrotem gracza na pobocze
+  const seed = s0 => { for (const [list, a, b] of [[own, BEHIND + 20, AHEAD - 30], [opp, -90, AHEAD]]) { for (const c of list) c.s = s0 + 1e5, c.lane = c.to = 9; for (const c of list) place(c, list, s0, a, b); } for (const c of idle) c.s = s0 + 1e5; for (const c of idle) park(c, s0, 160, AHEAD); };
+  // jeden krok kierowcy
+  const drive = (c, list, dt) => {
+    scan(c, list, c.to); let gap = F[0], vl = F[1]; if (c.to !== c.lane && c.lat < .7) { scan(c, list, c.lane); if (F[0] < gap) { gap = F[0]; vl = F[1]; } }
+    const st = 2.6 + Math.max(0, c.v * 1.45 + c.v * (c.v - vl) / 4.2), a = 1.7 * (1 - (c.v / c.v0) ** 4 - (gap < 200 ? (st / Math.max(gap, .4)) ** 2 : 0)), acc = clamp(a, -8.5, 1.7); // model IDM: dystans rośnie z prędkością
+    c.acc += (acc - c.acc) * Math.min(1, dt * 8); c.v = Math.max(0, c.v + c.acc * dt); c.brk = c.acc < -.9 || c.v < .3 ? 1 : c.acc > -.4 ? 0 : c.brk;
+    // zmiana pasa: najpierw kierunkowskaz, po chwili ruch, i tylko wtedy, gdy jest miejsce
+    const safe = l => { scan(c, list, l); return F[0] > 9 + c.v * .5 + Math.max(0, c.v - F[1]) * 2 && F[2] > 7 + F[3] * .35 + Math.max(0, F[3] - c.v) * 3; };
+    c.think -= dt; if (c.think <= 0 && c.sig === 0 && c.lat >= 1) { c.think = .7 + rnd() * .8; const slow = gap < 22 + c.v * 1.3 && vl < c.v0 - 1.5; // lane 0 = prawy skrajny
+      if (slow && c.lane < (c.kind === 'sprinter' ? 1 : 2) && safe(c.lane + 1)) { c.sig = 1; c.blink = 1.3; }
+      else if (!slow && c.lane > 0) { scan(c, list, c.lane - 1); if ((F[0] > 95 || F[1] > c.v0) && safe(c.lane - 1)) { c.sig = -1; c.blink = 1.3; } } }
+    if (c.sig && c.lat >= 1) { c.blink -= dt; if (c.blink <= 0) { if (safe(c.lane + c.sig)) { c.from = c.lane; c.to = c.lane + c.sig; c.lat = 0; } else { c.sig = 0; c.think = 1; } } }
+    if (c.lat < 1) { c.lat = Math.min(1, c.lat + dt / 3.4 * clamp(c.v / 12, 0, 1)); if (c.lat >= 1) { c.lane = c.to; c.sig = 0; c.v0 = Math.min(30.5, V[c.lane] + (rnd() - .5) * 2.4) * (c.kind === 'sprinter' ? .94 : 1); } }
+    c.s += c.v * dt * (c.opp ? -1 : 1) * .995;
+  };
+  const Q = [0, 0], mkBox = (o, x, z, yaw, hl, hw, vx, vz, top) => { const f = [Math.sin(yaw), Math.cos(yaw)], r = [f[1], -f[0]]; o.cx = x; o.cz = z; o.vx = vx; o.vz = vz; o.top = top; o.pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + f[0] * b * hl + r[0] * a * hw, z + f[1] * b * hl + r[1] * a * hw]); const p = o.pts, ar = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]); if (ar < 0) p.reverse(); o.nrm = p.map((a, i) => { const b = p[(i + 1) % 4], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; }); return o; };
+  function update(dt, b, world, on = true) {
+    [P.s, P.u] = inv(b.x, b.z); P.on = on; P.v = b.vz * Math.cos(yawAt(P.s)) + b.vx * Math.sin(yawAt(P.s)); if (!update.init) { update.init = 1; seed(P.s); }
+    const n = Math.max(1, Math.ceil(dt / .035)); for (let k = 0; k < n; k++) { for (const c of own) drive(c, own, dt / n); for (const c of opp) drive(c, opp, dt / n); }
+    // kto wypadł z zasięgu, wjeżdża od nowa: daleko z przodu, a gdy stoimy lub jedziemy wolno, także z tyłu
+    for (const c of own) { const d = rel(c.s, P.s); if (d < BEHIND) place(c, own, P.s, AHEAD - 130, AHEAD); else if (d > AHEAD + 10) place(c, own, P.s, BEHIND, BEHIND + 60); }
+    for (const c of opp) { const d = rel(c.s, P.s); if (d < -150) place(c, opp, P.s, AHEAD - 130, AHEAD + 40); else if (d > AHEAD + 60) place(c, opp, P.s, -150, -120); }
+    for (const c of idle) { const d = rel(c.s, P.s); if (d < -120 || d > AHEAD + 60) park(c, P.s, AHEAD - 160, AHEAD); }
+    if (world) world.dyn.length = 0;
+    for (const c of cars) {
+      const t = c.lat, e = t * t * (3 - 2 * t), u0 = uOf(c, c.from), u1 = uOf(c, c.to), d = c.opp ? -1 : 1; c.u = c.haz ? -15.1 + c.bias * .5 : (c.lat < 1 ? u0 + (u1 - u0) * e : u1) + c.bias; c.s = ((c.s % L) + L) % L; const s = P.s + rel(c.s, P.s); at(s, c.u, Q); c.x = Q[0]; c.z = Q[1]; c.sd = s;
+      c.yaw = yawAt(s) + (c.opp ? Math.PI : 0) + (c.lat < 1 ? (u1 - u0) * 6 * t * (1 - t) / 3.4 / Math.max(c.v, 6) * d : 0);
+      if (world && Math.abs(s - P.s) < 75) world.dyn.push(mkBox(c.box, c.x, c.z, c.yaw, c.hl, c.hw, Math.sin(c.yaw) * c.v, Math.cos(c.yaw) * c.v, c.h > 2 ? 2.55 : 1.45));
     }
   }
-}
-function carGeo(van, lo = false) { // lo: wersja do cieni, odbić i z daleka, bez szprych i wnęk
-  const b = new Buf(PAINT), S = van ? [[-2.2, .9, 1.0, 1.02, .80, .5], [-2.16, .95, 1.62, 1.72, .86, .70], [-1.3, .97, 1.78, 1.86, .9, .74], [.6, .97, 1.78, 1.86, .9, .74], [1.25, 1.0, 1.25, 1.3, .9, .74], [1.95, .85, .9, .95, .86, .7], [2.2, .55, .6, .62, .74, .6]]
-    : [[-2.12, .82, .84, .86, .74, .5], [-2.02, .93, .97, 1.0, .84, .62], [-1.5, .95, 1.32, 1.38, .88, .60], [-.8, .94, 1.42, 1.47, .9, .62], [.15, .92, 1.40, 1.45, .9, .62], [1.0, .90, .93, .95, .89, .72], [1.75, .78, .80, .83, .86, .66], [2.1, .56, .58, .6, .76, .56]];
-  const st = S.map(([z, belt, r0, r1, w, wr]) => ({ z, p: [[0, r1], [wr * .85, r1 - .01], [wr, r0], [w, belt], [w + .02, belt - .12], [w, .42], [w - .08, .24], [0, .22]] }));
-  loft(b, st, 7, (q, i) => { if (q === 6) return TR; if (q === 5) return TR; const cab = van ? (i >= 1 && i <= 3) : (i >= 1 && i <= 4); if (q === 2 && cab) return GL; if (q <= 1 && !van && (i === 4 || i === 1)) return GL; if (q <= 1 && van && i === 3) return GL; return P; });
-  for (const [z, d] of [[S[0][0], -1], [S.at(-1)[0], 1]]) { const e = d < 0 ? st[0].p : st.at(-1).p, i0 = b.n, pts = [...e.map(p => [p[0], p[1]]), ...e.slice(1, -1).reverse().map(p => [-p[0], p[1]])]; for (const p of pts) b.v({ position: [p[0], p[1], z], normal: [0, 0, d], uv: [0, 0], aCol: P[0], aMat: P[1], aAO: .8 }); for (let i = 1; i < pts.length - 1; i++) d > 0 ? b.tri(i0, i0 + i + 1, i0 + i) : b.tri(i0, i0 + i, i0 + i + 1); }
-  const bx = (x, y, z, a, h, d, m) => addGeo(b, new THREE.BoxGeometry(a, h, d), m, T4(x, y, z)), hl = [[1, .93, .8], [0, .2, 7, 6]], tl = [[1, .03, .02], [0, .3, 3.4, 6]];
-  const zf = van ? 2.16 : 2.02, zr = van ? -2.2 : -2.08; for (const s of [-1, 1]) { bx(s * .56, .60, zf + .02, .30, .07, .1, hl); bx(s * .56, .80, zr - .01, .34, .06, .08, tl); bx(s * .97, .98, van ? .95 : .72, .16, .11, .08, P); }
-  if (!lo) bx(0, .78, zr - .03, 1.0, .02, .04, tl); bx(0, .5, zr - .06, .5, .11, .02, M.plate); bx(0, .42, zf + .11, .5, .11, .02, M.plate);
-  for (const s of [-1, 1]) for (const z of [-1.32, 1.32]) { if (lo) { addGeo(b, new THREE.CylinderGeometry(.32, .32, .2, 9), M.rubber, T4(s * .79, .32, z, 0, 0, Math.PI / 2), .7); addGeo(b, new THREE.CircleGeometry(.2, 7), M.alu, T4(s * .897, .32, z, 0, s * Math.PI / 2, 0)); continue; } addGeo(b, new THREE.CylinderGeometry(.32, .32, .2, 16), M.rubber, T4(s * .79, .32, z, 0, 0, Math.PI / 2), .7); addGeo(b, new THREE.CylinderGeometry(.2, .2, .012, 10), M.alu, T4(s * .895, .32, z, 0, 0, Math.PI / 2)); for (let k = 0; k < 5; k++) addGeo(b, new THREE.BoxGeometry(.014, .05, .1), M.dark, T4(s * .903, .32, z, k * 1.2566).multiply(T4(0, 0, .13))); }
-  return b.geo();
-}
-function tramGeo(end) {
-  const b = new Buf(PAINT), L = 8.6, wh = [[.62, .72, .80], [0, .25, 0, 3]], bl = [[.02, .075, .22], [0, .25, 0, 3]], win = [[1, .84, .6], [0, .1, .85, 6]], bx = (x, y, z, a, h, d, m) => addGeo(b, new THREE.BoxGeometry(a, h, d), m, T4(x, y, z)), n = end ? 1.3 : 0;
-  const st = [[-L / 2, 1], [L / 2 - n, 1], ...(end ? [[L / 2 - .5, .93], [L / 2, .72]] : [])].map(([z, k]) => ({ z, p: [[0, 3.42], [.95 * k, 3.38], [1.2 * k, 3.05], [1.24 * k, 1.05], [1.24 * k, .55], [1.18 * k, .28], [0, .28]] }));
-  loft(b, st, 6, (q, i) => q === 2 && i > 0 ? GL : q >= 3 ? (q === 3 ? bl : TR) : wh);
-  { const e = st.at(-1).p, i0 = b.n, pts = [...e, ...e.slice(1, -1).reverse().map(p => [-p[0], p[1]])]; for (const p of pts) b.v({ position: [p[0], p[1], L / 2], normal: [0, 0, 1], uv: [0, 0], aCol: end ? GL[0] : TR[0], aMat: end ? GL[1] : TR[1], aAO: 1 }); for (let i = 1; i < pts.length - 1; i++) b.tri(i0, i0 + i + 1, i0 + i); }
-  for (const s of [-1, 1]) { for (let k = 0; k < 5; k++) { const z = -L / 2 + 1 + k * (L - n - 1.2) / 5 + .3; bx(s * 1.225, 2.05, z, .03, 1.25, k % 2 ? 1.25 : 1.0, win); if (k % 2) bx(s * 1.235, 1.05, z, .02, .8, 1.1, GL); } if (end) { bx(s * .62, .82, L / 2 + .02, .3, .12, .06, [[1, .95, .85], [0, .2, 9, 6]]); } }
-  if (end) { bx(0, 3.0, L / 2 + .02, .9, .22, .04, [[1, .55, .1], [0, .3, 2.2, 6]]); } bx(0, 3.55, 0, 1.1, .22, 3.2, M.alu);
-  return b.geo();
-}
-
-export function buildTraffic(C, paint, scene, nCars = 16) {
-  const gA = carGeo(false), gB = carGeo(true), lA = carGeo(false, true), lB = carGeo(true, true), world = C.world, rnd = Math.random, col = new THREE.Color(), O = new THREE.Object3D();
-  const groups = new Map(); C.parked.forEach(p => { const k = Math.floor(p[0] / 90) + ',' + Math.floor(p[1] / 90) + (p[4] < .22 ? 'v' : 'c'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); });
-  const parked = [];
-  for (const [k, l] of groups) { const m = new THREE.InstancedMesh(k.endsWith('v') ? gB : gA, paint, l.length); l.forEach((p, i) => { O.position.set(p[0], 0, p[1]); O.rotation.set(0, p[2], 0); O.updateMatrix(); m.setMatrixAt(i, O.matrix); m.setColorAt(i, col.setRGB(...p[3])); }); m.computeBoundingSphere(); m.userData.lod = k.endsWith('v') ? [gB, lB] : [gA, lA]; scene.add(m); parked.push(m); C.vis?.add(m, l); }
-  const adj = new Map(), key = n => n + ''; for (const e of C.edges) for (const [a, b] of [[e.a, e.b], [e.b, e.a]]) { if (!adj.has(key(a))) adj.set(key(a), []); adj.get(key(a)).push({ to: b, e }); }
-  const live = [new THREE.InstancedMesh(gA, paint, nCars), new THREE.InstancedMesh(gB, paint, nCars)]; live.forEach((m, i) => { m.userData.lod = i ? [gB, lB] : [gA, lA]; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); });
-  const PAL = ['#c9ccd0', '#15181c', '#6b1c1a', '#2a4c70', '#b7b2a6', '#44505a'];
-  const cars = []; for (let i = 0; i < nCars; i++) { const e = C.edges[(i * 7 + 3) % C.edges.length], f = i % 2, c = { a: f ? e.a : e.b, b: f ? e.b : e.a, e, s: e.L * .5, v: 0, van: i % 4 === 0, col: PAL[i % 6], prev: null, x: 0, z: 0, yaw: 0, top: 9 + rnd() * 4 }; cars.push(c); live[c.van ? 1 : 0].setColorAt(i, col.set(c.col)); live[c.van ? 0 : 1].setColorAt(i, col.set(c.col)); }
-  const lane = (c, s, o) => { const A = C.node(...c.a), B = C.node(...c.b), L = Math.hypot(B[0] - A[0], B[1] - A[1]), tx = (B[0] - A[0]) / L, tz = (B[1] - A[1]) / L, off = Math.min(c.e.w * .42, 2.9); o.L = L; o.x = A[0] + tx * s - tz * off; o.z = A[1] + tz * s + tx * off; o.tx = tx; o.tz = tz; return o; };
-  const t1 = {}, t2 = {};
-  const choose = c => { const opt = adj.get(key(c.b)).filter(o => key(o.to) !== key(c.a)); return opt[rnd() * opt.length | 0] || adj.get(key(c.b))[0]; };
-  const R = 11;
-  const trams = [0, .5].map((f, i) => ({ s: f, dir: i ? -1 : 1, v: 7.5, stop: 0 })); const TL = [0]; for (let k = 0; k < C.tram.length; k++) { const a = C.tram[k], b = C.tram[(k + 1) % C.tram.length]; TL.push(TL[k] + Math.hypot(b[0] - a[0], b[1] - a[1])); } const total = TL.at(-1);
-  const at = (s, off) => { s = ((s % total) + total) % total; let lo = 0, hi = TL.length - 1; while (hi - lo > 1) { const m = lo + hi >> 1; TL[m] <= s ? lo = m : hi = m; } const a = C.tram[lo], b = C.tram[(lo + 1) % C.tram.length], n0 = C.tramN[lo], n1 = C.tramN[(lo + 1) % C.tram.length], t = (s - TL[lo]) / (TL[lo + 1] - TL[lo]); return [a[0] + (b[0] - a[0]) * t + (n0[0] + (n1[0] - n0[0]) * t) * off, a[1] + (b[1] - a[1]) * t + (n0[1] + (n1[1] - n0[1]) * t) * off]; };
-  const gE = tramGeo(true), gM = tramGeo(false), tm = trams.map(() => [gE, gM, gM, gE].map(g => { const m = new THREE.Mesh(g, paint); scene.add(m); return m; }));
-  const dyn = world.dyn, mkBox = (o, x, z, yaw, hl, hw, vx, vz, top) => { const f = [Math.sin(yaw), Math.cos(yaw)], r = [f[1], -f[0]]; o.cx = x; o.cz = z; o.vx = vx; o.vz = vz; o.top = top; o.pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + f[0] * b * hl + r[0] * a * hw, z + f[1] * b * hl + r[1] * a * hw]); const p = o.pts, ar = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]); if (ar < 0) p.reverse(); o.nrm = p.map((a, i) => { const b = p[(i + 1) % 4], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; }); return o; };
-
-  const clock = C.clock = { value: 0 };
-  function update(dt, bike) {
-    dyn.length = 0; clock.value = (clock.value + dt) % 3600;
-    cars.forEach((c, i) => {
-      lane(c, c.s, t1); let tgt = c.top; const L = t1.L, left = L - c.s;
-      if (left < 26) tgt = Math.min(tgt, 5.2);
-      const f = [Math.sin(c.yaw), Math.cos(c.yaw)];
-      const ahead = (x, z, m) => { const dx = x - c.x, dz = z - c.z, a = dx * f[0] + dz * f[1], b = Math.abs(dx * f[1] - dz * f[0]); if (a > 0 && a < m && b < 2.1) tgt = Math.min(tgt, Math.max(0, (a - 6.2) * .9)); };
-      ahead(bike.x, bike.z, 20); if (world.peds) for (const q of world.peds) if (Math.abs(q.x - c.x) < 18 && Math.abs(q.z - c.z) < 18) ahead(q.x, q.z, 15); for (const o of cars) if (o !== c) { const dot = Math.sin(o.yaw) * f[0] + Math.cos(o.yaw) * f[1]; if (dot > .3 || i > cars.indexOf(o)) ahead(o.x, o.z, 15); } for (const t of tm) for (const m of t) ahead(m.position.x, m.position.z, 16);
-      c.wait = tgt < .4 ? (c.wait || 0) + dt : 0; if (c.wait > 6 && !c.held) tgt = 3;
-      // światła: na czerwonym staje przed linią, na żółtym tylko, jeśli zdąży; auta za nim też czekają
-      const off = C.sig?.get(key(c.b)); c.held = false; if (off !== undefined) { const ph = phase(clock.value, off, c.e.row !== undefined ? 0 : 1), d = left - ((key(c.b) === key(c.e.b) ? c.e.c1 : c.e.c0) + 2.9); if (ph && d > -1.2 && d < 26 && !(ph === 1 && d < c.v * .8)) { tgt = Math.min(tgt, Math.max(0, d * .8)); c.held = true; } }
-      for (const o of cars) if (o !== c && o.held && o.v < 1 && Math.hypot(o.x - c.x, o.z - c.z) < 9 && (o.x - c.x) * f[0] + (o.z - c.z) * f[1] > 0 && Math.cos(o.yaw - c.yaw) > .7) c.held = true;
-      c.v += Math.max(-9 * dt, Math.min(2.6 * dt, tgt - c.v)); c.s += c.v * dt;
-      if (!c.next) c.next = choose(c);
-      let x, z;
-      if (left < R) {                                    // zakręt po krzywej Beziera
-        const n = { a: c.b, b: c.next.to, e: c.next.e }; lane(c, L - R, t1); lane(n, R, t2); const u = Math.min(1, (c.s - (L - R)) / (R * 1.6)); const ix = t1.x + t1.tx * R, iz = t1.z + t1.tz * R, jx = t2.x - t2.tx * R, jz = t2.z - t2.tz * R, mx = (ix + jx) / 2, mz = (iz + jz) / 2, k = 1 - u;
-        x = k * k * t1.x + 2 * k * u * mx + u * u * t2.x; z = k * k * t1.z + 2 * k * u * mz + u * u * t2.z;
-        if (u >= 1) { c.a = c.b; c.b = c.next.to; c.e = c.next.e; c.s = R; c.next = null; }
-      } else { x = t1.x; z = t1.z; }
-      const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz > 1e-5 && dx * dx + dz * dz < 25) { const w = Math.atan2(dx, dz); c.yaw += Math.atan2(Math.sin(w - c.yaw), Math.cos(w - c.yaw)) * Math.min(1, dt * 9); } else if (dx * dx + dz * dz >= 25) c.yaw = Math.atan2(t1.tx, t1.tz);
-      c.x = x; c.z = z; O.position.set(x, 0, z); O.rotation.set(0, c.yaw, 0); O.scale.setScalar(1); O.updateMatrix(); live[c.van ? 1 : 0].setMatrixAt(i, O.matrix); O.scale.setScalar(0); O.updateMatrix(); live[c.van ? 0 : 1].setMatrixAt(i, O.matrix);
-      dyn.push(mkBox(c.box ||= {}, x, z, c.yaw, 2.15, .92, Math.sin(c.yaw) * c.v, Math.cos(c.yaw) * c.v, 1.45)); c.box.van = c.van;
-    }); live.forEach(m => m.instanceMatrix.needsUpdate = true);
-    trams.forEach((t, i) => {
-      const off = 1.75 * t.dir, H = at(t.s * total + t.dir * 7, off), D = Math.hypot(H[0] - bike.x, H[1] - bike.z), J = at(t.s * total, off), ah = (bike.x - J[0]) * (H[0] - J[0]) + (bike.z - J[1]) * (H[1] - J[1]) > 0; const tg = D < 14 && ah ? 0 : 8; t.v += Math.max(-5 * dt, Math.min(1.2 * dt, tg - t.v)); t.s = (t.s + t.dir * t.v * dt / total + 1) % 1;
-      tm[i].forEach((m, k) => { const s0 = t.s * total - t.dir * k * 8.95, a = at(s0 + 4.3 * t.dir, off), b = at(s0 - 4.3 * t.dir, off); const yaw = Math.atan2(a[0] - b[0], a[1] - b[1]); m.position.set((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2); m.rotation.y = k === 3 ? yaw + Math.PI : yaw; dyn.push(mkBox(m.box ||= {}, m.position.x, m.position.z, yaw, 4.5, 1.27, Math.sin(yaw) * t.v, Math.cos(yaw) * t.v, 3.4)); });
-    });
+  // co i w jakiej dokładności narysować; cam: kamera z tej klatki
+  const cnt = {}; function draw(cam, near = 42) {
+    const e = cam.matrixWorld.elements, x = e[12], y = e[13], z = e[14], fx = -e[8], fz = -e[10], fl = Math.hypot(fx, fz) || 1; for (const k of KINDS) cnt[k] = [0, 0]; let q = 0, w = 0;
+    for (const c of cars) { const dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz), f = (dx * fx + dz * fz) / fl; if (d > 26 && f < d * .25) continue;
+      const lo = d > near ? 1 : 0, m = mesh[c.kind][lo], i = cnt[c.kind][lo]++; O.position.set(c.x, 0, c.z); O.rotation.set(clamp(-c.acc * .0045, -.012, .03), c.yaw, 0, 'YXZ'); O.scale.setScalar(1); O.updateMatrix(); m.setMatrixAt(i, O.matrix); m.instanceColor.setXYZ(i, c.col[0] + 2 * c.brk, c.col[1] + (c.sig > 0 || c.haz ? 2 : 0), c.col[2] + (c.sig < 0 || c.haz ? 2 : 0));
+      if (d < 260) { O.rotation.set(0, c.yaw, 0); O.position.y = .022; O.scale.set(c.hw * 2.45, 1, c.hl * 2.2); O.updateMatrix(); under.setMatrixAt(w++, O.matrix); }
+      if (d < 230) { const s = Math.sin(c.yaw), k = Math.cos(c.yaw); // plamy światła na asfalcie: reflektory z przodu, czerwony odblask z tyłu
+        O.rotation.set(0, c.yaw, 0); O.position.set(c.x + s * (c.hl + 8.5), .03, c.z + k * (c.hl + 8.5)); O.scale.set(5.2, 1, 17); O.updateMatrix(); pool.setMatrixAt(q, O.matrix); pool.instanceColor.setXYZ(q++, 1, .9, .74); O.rotation.set(0, c.yaw + Math.PI, 0); O.position.set(c.x - s * (c.hl + 1.9), .032, c.z - k * (c.hl + 1.9)); O.scale.set(3.6, 1, 4.2); O.updateMatrix(); pool.setMatrixAt(q, O.matrix); const b = .5 + 1.5 * c.brk; pool.instanceColor.setXYZ(q++, b, b * .05, b * .03); } }
+    for (const k of KINDS) for (const l of [0, 1]) { const m = mesh[k][l]; m.count = cnt[k][l]; m.visible = m.count > 0; if (m.count) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }
+    under.count = w; under.instanceMatrix.needsUpdate = true; pool.count = q; pool.instanceMatrix.needsUpdate = pool.instanceColor.needsUpdate = true; void y;
   }
-  return { update, parked, live, cars, tm };
+  return { update, draw, clear, cars, own, opp, idle, mesh, seed, get player() { return P; } };
 }

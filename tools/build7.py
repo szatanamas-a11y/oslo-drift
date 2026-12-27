@@ -8,7 +8,7 @@ from scipy.interpolate import PchipInterpolator
 ss=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((np.asarray(x,float)-a)/(b-a),0,1))
 g=list(trimesh.load('ref/ember.glb',process=False).geometry.values())[0]; v=np.array(g.vertices,float); v[:,1]-=v[:,1].min(); v*=1.815/v[:,1].max(); f=np.array(g.faces); N_=2048
 uv=np.array(g.visual.uv,float); uv=np.stack([uv[:,0],1-uv[:,1]],1)*N_; tex=np.asarray(g.visual.material.baseColorTexture.convert('RGB').resize((N_,N_)),np.float32)/255
-OY=.085; JT=dict(hip=[.090,.990,-.012],knee=[.090,.565,-.006],ankle=[.112,.125,-.055],sh=[.165,1.452,-.050],el=[.372,1.312,-.052],wr=[.585,1.170,-.004])
+OY=.085; JT=dict(hip=[.090,.990,-.012],knee=[.090,.565,-.006],ankle=[.112,.125,-.055],sh=[.140,1.448,-.046],el=[.347,1.310,-.050],wr=[.560,1.170,-.004])
 _,ix,inv=np.unique(np.round(v,6),axis=0,return_index=True,return_inverse=True); inv=inv.ravel(); V=v[ix]; F=inv[f]
 E=np.concatenate([F[:,[0,1]],F[:,[1,2]],F[:,[2,0]]]); A=coo_matrix((np.ones(len(E)),(E[:,0],E[:,1])),(len(V),len(V))); A=((A+A.T)>0).astype(float).tocsr(); D=1/np.maximum(np.asarray(A.sum(1)).ravel(),1)
 def smooth(q,n,k=.5):
@@ -21,10 +21,19 @@ def girth(V,y):
         p=e[:,[0,2]]
         if abs(p[:,0].mean())<.03 and len(p)>8: b.append(ConvexHull(p).area)
     return max(b)*100 if b else 0
-arms=lambda V:np.where(V[:,1]<1.345,(np.abs(V[:,0])>.18).astype(float),ss(.125,.215,np.abs(V[:,0])+.10*(V[:,1]-1.45)))
+NAR=0.
+arms=lambda V:np.where(V[:,1]<1.345,(np.abs(V[:,0])>.18-NAR*ss(1.18,1.26,V[:,1])).astype(float),ss(.125-NAR,.215-NAR,np.abs(V[:,0])+.10*(V[:,1]-1.45)))
 T_=np.arange(.92,1.40,.01); G0=np.array([girth(V,y) for y in T_]); wy,hy_,by=[T_[i] for i in(np.argmin(np.where((T_>1.1)&(T_<1.3),G0,999)),np.argmax(np.where(T_<1.05,G0,0)),np.argmax(np.where((T_>1.28)&(T_<1.36),G0,0)))]
 print('przed: talia',wy,G0[T_==wy],'biodra',hy_,G0[T_==hy_],'biust',by,G0[T_==by])
 kw,kh,kb=60/G0[T_==wy][0],90/G0[T_==hy_][0],100/G0[T_==by][0]; K=PchipInterpolator([.80,hy_,(hy_+wy)/2,wy,(wy+by)/2,by,1.44,1.9],[1,kh,(kh+kw)/2,kw,(kw+kb)/2,kb,1,1]); w=1-arms(V); y=V[:,1]; k=np.where(y<.80,1,K(np.clip(y,.8,1.9))); k=1+(k-1)*w; V=np.stack([V[:,0]*k,y,(V[:,2]+.02)*k-.02],1)
+# węższa klatka, plecy i barki: tułów zwężony (z tyłu mocniej niż z przodu), ramiona dosunięte i szczuplejsze
+x,y,z=V.T; a_=arms(V); r_=ss(1.15,1.31,y)*ss(1.60,1.50,y); kx=r_*(.07+.115*ss(.05,-.04,z)); dx=(1-a_)*np.abs(x)*kx+a_*.025; V=np.stack([np.sign(x)*np.maximum(np.abs(x)-dx,0),y,z+(1-a_)*r_*.05*np.maximum(-.03-z,0)],1); NAR=.025
+a_=arms(V); A0,A1=np.array(JT['sh']),np.array(JT['wr']); pm=np.stack([np.abs(V[:,0]),V[:,1],V[:,2]],1); la_=np.linalg.norm(A1-A0); d_=(A1-A0)/la_; t_=(pm-A0)@d_; pr=A0+np.outer(t_,d_); kk=1-(.17*a_*ss(la_*.95,la_*.55,t_))[:,None]; pm=pr+(pm-pr)*kk; V=np.stack([np.sign(V[:,0])*pm[:,0],pm[:,1],pm[:,2]],1)
+y=V[:,1]; Q0=V.copy() # obwód biustu wraca do 100 przez głębokość klatki, nie przez szerokość
+for e in np.arange(0,.17,.005):
+    V=Q0.copy(); V[:,2]=(V[:,2]+.02)*(1+e*(1-arms(Q0))*np.exp(-((y-by)/.085)**2))-.02
+    if girth(V,by)>=99.8: break
+print('głębokość klatki +',round(e*100,1),'%')
 G1={n:round(girth(V,q),1) for n,q in(('talia',wy),('biodra',hy_),('biust',by))}; print('po:',G1)
 v=V[inv]
 def normals(V):
