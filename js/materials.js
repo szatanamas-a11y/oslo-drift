@@ -35,7 +35,12 @@ export const PUD = [.645, .70];
 const tn = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let f = x - i, g = y - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); const q = (a, b) => ND[(b & 255) * 256 + (a & 255)] / 255; return (q(i, j) * (1 - f) + q(i + 1, j) * f) * (1 - g) + (q(i, j + 1) * (1 - f) + q(i + 1, j + 1) * f) * g; };
 export function puddleAt(x, z) { z += G.uOffZ.value; let px = x * .16 + 7.3, py = z * .16 + 7.3, a = .5, s = 0; for (let i = 0; i < 4; i++) { s += a * tn(px, py); [px, py] = [1.6 * px - 1.2 * py, 1.2 * px + 1.6 * py]; a *= .5; } const t = Math.min(1, Math.max(0, (s - PUD[0]) / (PUD[1] - PUD[0]))); return t * t * (3 - 2 * t); }
 
-const mat = (o) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, ...o, uniforms: { ...G, ...(o.uniforms || {}) } });
+// Każdy piksel sceny przechodzi kontrolę: nie-liczba, nieskończoność albo wartość ujemna (na układach Apple wychodzą z pow i normalize) dałaby przez poświatę czarny ekran.
+// Sprawdzane są bity liczby, bo kompilator Metal potrafi usunąć zwykłe porównania z NaN.
+const guard = f => { if (!f || !f.includes('oCol') || !/void main\s*\(\s*\)/.test(f)) return f; return f.replace(/void main\s*\(\s*\)/, 'void main_()') + `
+  float fin1(float v){ return (floatBitsToUint(v)&0x7f800000u)==0x7f800000u?0.:v; }
+  void main(){ main_(); oCol=vec4(clamp(vec3(fin1(oCol.r),fin1(oCol.g),fin1(oCol.b)),0.,900.),clamp(fin1(oCol.a),0.,1.)); }`; };
+const mat = (o) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, ...o, fragmentShader: guard(o.fragmentShader), uniforms: { ...G, ...(o.uniforms || {}) } });
 const OUT = 'layout(location=0) out vec4 oCol;\n';
 
 export function cityMaterial(T, defines = {}) {
@@ -271,7 +276,7 @@ export function signMaterial(tex) {
 export function poolMaterial() {
   return mat({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     vertexShader: `out vec2 vP; out vec3 vC; void main(){ vP=position.xz*2.; vC=instanceColor; gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.); }`,
-    fragmentShader: OUT + `in vec2 vP; in vec3 vC; uniform float uLamp; void main(){ float z=vP.y*.5+.5,x=vP.x/mix(.42,1.,z); float a=exp(-x*x*3.4)*smoothstep(1.,.8,abs(vP.x))*smoothstep(0.,.10,z)*pow(1.-z,1.5); oCol=vec4(vC*a*uLamp*.12,1.); }` });
+    fragmentShader: OUT + `in vec2 vP; in vec3 vC; uniform float uLamp; void main(){ float z=vP.y*.5+.5,x=vP.x/mix(.42,1.,z); float a=exp(-x*x*3.4)*smoothstep(1.,.8,abs(vP.x))*smoothstep(0.,.10,z)*pow(max(1.-z,0.),1.5); oCol=vec4(vC*a*uLamp*.12,1.); }` });
 }
 // miękki cień pod autem: bez niego auto wygląda, jakby wisiało
 export function blobMaterial() {
