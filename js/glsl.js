@@ -177,32 +177,8 @@ in vec4 aBi,aBw; in vec3 aRest;
 uniform mat4 uB[NB];
 mat4 skinM(){ return uB[int(aBi.x+.5)]*aBw.x+uB[int(aBi.y+.5)]*aBw.y+uB[int(aBi.z+.5)]*aBw.z+uB[int(aBi.w+.5)]*aBw.w; }
 #endif
-#ifdef PHOTO
-in vec4 aJ; uniform vec4 uWind; // x siła wiatru 0..1, z faza powolnego oddechu, y i w: wychylenie całej poły i jej skręt na boki (sprężyny liczone w rider.js)
-// gruba skóra: kurtka nadyma się jako jedna sztywna skorupa, a poły biją jak na zawiasie: całe, ciężko, bez fałdek; wierzch i podszewka idą razem
-vec3 jk(vec3 q){ float w=uWind.x*(1.+.035*sin(uWind.z)),bk=smoothstep(.06,-.04,q.z),up=smoothstep(1.34,1.15,q.y); vec2 a=q.xz-vec2(0.,.03); a/=max(length(a),.03);
-  if(aJ.x+aJ.y+aJ.z<.02) return q.y>1.10&&q.y<1.195&&q.z<.06&&abs(q.x)<.18?-vec3(a.x,0.,a.y)*.016*smoothstep(1.10,1.15,q.y):vec3(0.); // tułów pod kurtką odrobinę cofnięty, żeby nie przebijał
-  vec3 o=vec3(a.x*.55,0.,a.y)*mix(.018,.046,bk)*up*aJ.x; o.y+=.050*bk*smoothstep(1.30,1.09,q.y)*aJ.x;
-  o+=vec3(clamp(q.x*14.,-1.,1.)*.014,.012,.0)*aJ.z*smoothstep(1.40,1.10,q.y); o=(o+vec3(0.,.004,-.005)*aJ.w)*w;
-  float hg=smoothstep(1.33,1.07,q.y); hg*=hg; float sd=clamp(q.x*6.,-1.,1.),f=uWind.y+uWind.w*sd; // zawias na wysokości łopatek
-  o+=(vec3(a.x*.024,.022*bk+.006,a.y*mix(.014,.046,bk))*hg*aJ.x+vec3(0.,.014,0.)*hg*aJ.z)*f; return o; }
-// przednie poły otwierają się na boki jak skrzydła drzwi: zawias pod pachą, dół odchodzi najdalej
-float jkA(vec3 q){ float sd=q.x<0.?-1.:1.; return sd*clamp(uWind.x*1.15+min(uWind.x*3.,.55)+(uWind.y*.50+uWind.w*sd*.70)*min(uWind.x*2.5,1.),0.,2.15)*smoothstep(1.34,1.15,q.y)*smoothstep(.02,.16,aJ.z); }
-vec2 rot(vec2 v,float a){ float c=cos(a),s=sin(a); return vec2(v.x*c+v.y*s,v.y*c-v.x*s); }
-vec3 jkD(vec3 p,vec3 q){ if(aJ.z<.03) return p; float a=jkA(q); vec2 h=vec2(q.x<0.?-.142:.142,.085); float k=smoothstep(0.,1.2,abs(a)); p.xz=h+rot(p.xz-h,a)*(1.+.95*k); p.x+=sign(q.x)*.030*k; return p; }
-vec3 jkN(vec3 q,vec3 n){ if(aJ.x+aJ.z<.004) return n; vec3 t=normalize(cross(abs(n.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.),n)),b=cross(n,t),o=jk(q); float e=.012; return normalize(n-t*dot(n,jk(q+t*e)-o)/e-b*dot(n,jk(q+b*e)-o)/e); }
-#endif
-#ifdef PHOTO
-// linia pasa spodenek: z przodu niżej, z tyłu wyżej
-float waistY(vec3 q){ float c=q.z/max(length(q.xz),.02); return .976-.027*c+.012*(1.-c*c); }
-#endif
 vec4 wpos(){
   vec4 p=vec4(position,1.);
-  #ifdef PHOTO
-    // spodenki mają grubość: materiał odstaje od ciała, więc na pasie i nogawkach widać prawdziwą krawędź
-    if(position.y>.72&&position.y<1.02&&abs(position.x)<.24) p.xyz+=normal*.0045*smoothstep(.733,.740,position.y)*smoothstep(.004,-.003,position.y-waistY(position));
-    p.xyz=jkD(p.xyz+jk(position),position);
-  #endif
   #ifdef SKIN
     p=skinM()*p; p/=p.w; // suma wag po zaokrągleniu bywa różna od 1
   #endif
@@ -212,9 +188,6 @@ vec4 wpos(){
   return modelMatrix*p;
 }
 vec3 wnrm(vec3 n){
-  #ifdef PHOTO
-    n=jkN(position,n); if(aJ.z>.03) n.xz=rot(n.xz,jkA(position));
-  #endif
   #ifdef SKIN
     n=mat3(skinM())*n;
   #endif
