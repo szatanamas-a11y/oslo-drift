@@ -6,7 +6,7 @@ import { COMMON } from './glsl.js';
 import { makeMat, OUT, G } from './materials.js';
 import { LITE } from './lite.js';
 const cl = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, ss = t => { t = cl(t); return t * t * (3 - 2 * t); }, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), hyp = Math.hypot, rnd = Math.random;
-const CAP = 4, OFFERS = 3, REACH = 8.75, N = 26; // ile toreb wchodzi do plecaka, ilu pracowników czeka, zasięg łapania w metrach
+const CAP = 4, OFFERS = 3, REACH = 13.1, N = 26; // ile toreb wchodzi do plecaka, ilu pracowników czeka, zasięg łapania w metrach
 // rodzaj: 0 burgerownia, 1 kawiarnia, 2 pizzeria, 3 klient. Stroje bez znaków firmowych.
 const SHOP = [{ n: 'burger', got: 'Burger w torbie' }, { n: 'kawa', got: 'Kawa w torbie' }, { n: 'pizza', got: 'Pizza w torbie' }];
 
@@ -147,7 +147,7 @@ export class Delivery {
   // łapanie: najbliższy punkt odcinka przejechanego w tym kroku, więc przy 280 km/h też nic nie ucieka
   catch(p) {
     const a = this.px || [p.x, p.z], bx = p.x - a[0], bz = p.z - a[1], l2 = bx * bx + bz * bz; this.px = [p.x, p.z]; if (l2 > 100) return;
-    for (const q of this.pp) { if (q.done || !q.go && hyp(q.x - p.x, q.z - p.z) > 11.25) continue; const hx = q.x, hz = q.z, t = l2 ? cl(((hx - a[0]) * bx + (hz - a[1]) * bz) / l2) : 0, d = hyp(hx - a[0] - bx * t, hz - a[1] - bz * t); if (d > REACH || p.y > 5) continue;
+    for (const q of this.pp) { if (q.done || !q.go && hyp(q.x - p.x, q.z - p.z) > 16.9) continue; const hx = q.x, hz = q.z, t = l2 ? cl(((hx - a[0]) * bx + (hz - a[1]) * bz) / l2) : 0, d = hyp(hx - a[0] - bx * t, hz - a[1] - bz * t); if (d > REACH || p.y > 5) continue;
       if (l2 > 1e-4 && t >= 1 && d > 1.6 && (hx - p.x) * bx + (hz - p.z) * bz > 0) continue; // jeszcze przed nami: łapie dopiero przy mijaniu
       if (q.kind < 3) { if (this.bags.length >= CAP) { if (!q.full) { q.full = 1; this.fx.say('Plecak pełny, najpierw dostawa'); } continue; }
         const from = this.snap(p.x, p.z), R = this.dist(from, p.yaw), c = this.spawn(3, (x, z, e, s) => { const D = this.to(R, { e, s }).d; return D > 150 && D < 430 && this.ahead(R, { e, s, st: [x, z] }); }) || this.spawn(3, (x, z) => hyp(x - p.x, z - p.z) > 70); if (!c) continue;
@@ -182,7 +182,7 @@ export class Delivery {
     const q = this.goal, w = this.way, show = !!(on && w && w.q === q), M = this.trail, U = M.material.uniforms; this.vis += ((show ? 1 : 0) - this.vis) * Math.min(1, dt * (show ? 6 : 12)); M.visible = this.vis > .02; if (show) { this.track(dt, p); U.uS.value = w.s; } U.uA.value = this.vis; U.uC.value.setRGB(...COL.drop, THREE.LinearSRGBColorSpace);
     // walec: człowiek stoi w środku, z daleka walec jest większy; po odbiorze gaśnie
     const cp = this.cam && this.cam.pos ? this.cam.pos : [p.x, 1.5, p.z]; this.marks.forEach((m, i) => { const o = this.pp[i]; if (o) o.lit = (o.lit ?? 0) + ((o.done ? 0 : 1) - (o.lit ?? 0)) * Math.min(1, dt * (o.done ? 7 : 5)); m.visible = !!o && o.lit > .03; if (!m.visible) return;
-      const d = hyp(o.x - cp[0], o.z - cp[2]), far = ss((d - 14) / 75), c = o.kind === 3 ? COL.drop : COL.pick, r = 1.25 * (1.45 + .9 * far) * (.75 + .25 * o.lit); m.position.set(o.x, o.y + .03, o.z); m.wall.scale.set(r, 12.5 + 10 * far, r); m.ring.scale.setScalar(r); for (const e of m.children) { e.material.uniforms.uC.value.setRGB(...c, THREE.LinearSRGBColorSpace); e.material.uniforms.uA.value = (o.kind === 3 && o !== q ? .45 : 1) * o.lit; } });
+      const d = hyp(o.x - cp[0], o.z - cp[2]), far = ss((d - 14) / 75), c = o.kind === 3 ? COL.drop : COL.pick, r = 1.875 * (1.45 + .9 * far) * (.75 + .25 * o.lit); m.position.set(o.x, o.y + .03, o.z); m.wall.scale.set(r, 12.5 + 10 * far, r); m.ring.scale.setScalar(r); for (const e of m.children) { e.material.uniforms.uC.value.setRGB(...c, THREE.LinearSRGBColorSpace); e.material.uniforms.uA.value = (o.kind === 3 && o !== q ? .45 : 1) * o.lit; } });
   }
   hud() { const q = this.goal, n = this.bags.length; return { go: !!q, drop: q && q.kind === 3, txt: !q ? 'Szukam zlecenia' : q.kind === 3 ? 'Dostarcz: ' + SHOP[q.item].n : 'Odbierz: ' + SHOP[q.kind].n, d: q ? Math.max(5, Math.round((this.way && this.way.q === q ? this.way.D[this.way.D.length - 1] - this.way.s : q.d) / 10) * 10) : 0, n, cap: CAP, done: this.done, cash: this.cash }; }
   // minimapa: trasa i ludzie; f zamienia metry na piksele mapy
