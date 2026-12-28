@@ -290,7 +290,7 @@ export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl
   // plecak wisi na szelkach: odchyla się, gdy głowa idzie do tyłu, i kołysze się na nierównościach. W zakręcie spóźnia się za kładącym się ciałem,
   // przelatuje na drugą stronę i buja się jeszcze chwilę; obraca się wokół szelek (HP nad dnem), więc najmocniej lata jego dół
   let pk = null; const HP = .30, soft = (v, m) => m * Math.tanh(v / m), sway = (up, sv, ac, side, dt, lift = 0, W = null, yr = 0) => { if (!pk) return; let z = spr('pkz', side * .05, 11, .35, dt), y = 0;
-    if (W !== null) { z += soft((spr('pkw', W, 7.5, .13, dt) - W) * 1.05, .40); y = soft(spr('pky', yr * .16, 6.5, .16, dt), .24); }
+    if (W !== null) { z += soft((spr('pkw', W, 6.2, .12, dt) - W) * 1.5, .70); y = soft(spr('pky', yr * .22, 5.6, .11, dt), .34); }
     pk.position.set(Math.sin(z) * HP, PACK.y + lift + HP * (1 - Math.cos(z)), pk.userData.z0 - abs(Math.sin(y)) * .19); pk.rotation.set(-spr('pkx', .17 * ss(.35, 1.0, up) + .012 * ac + .020 * sv, 13, .32, dt), y, z); };
   const wear = (g, inv) => { if (!flesh.pack) return; const a = g.attributes.position, n = g.attributes.aBi, o = [], v = new V3(); for (let i = 0; i < a.count; i++) { if (PH && n.getX(i) > 3) continue; v.fromBufferAttribute(a, i).applyMatrix4(inv); if (abs(v.x) < .22 && v.y > -.05 && v.y < .50 && abs(v.z) < .26) o.push(v.x, v.y, v.z); } pk = buildPack(chest, flesh.pack, o); };
   // ---- bezwładne ciało po wypadku: pozycje kości przychodzą z silnika fizyki ----
