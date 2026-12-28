@@ -6,6 +6,7 @@ import { buildCity, Buf, NX, NZ, WATER, cyl, newWall, poly3, box } from './city.
 import { makeTextures, leafTexture, signTexture } from './textures.js';
 import * as Mt from './materials.js';
 import { buildBike } from './bike.js';
+import { Reaper } from './reaper.js';
 import { buildTraffic } from './traffic.js';
 import { Pipeline, TIERS } from './render.js';
 import { Vis } from './vis.js';
@@ -69,6 +70,7 @@ async function boot() {
   const RIDES = [{ name: 'Husqvarna Svartpilen 401', top: 182, spec: SPEC, v4: 0, bike: make('svart', 0) }]; await step(.78, 'Skręcam Panigale V4'); RIDES.push({ name: 'Ducati Panigale V4', top: 280, spec: PANIGALE, v4: 1, bike: make('pani', 5) }); let ride = 0, bike = RIDES[0].bike;
   // motocykle i postacie: pełna siatka tylko na ekranie wyboru, w jeździe lżejsza, w cieniu i odbiciu całkiem prosta
   if (await lodReady) for (const R of RIDES) R.bike.root.traverse(o => { const g = o.isMesh && o.geometry, n = g && g.attributes.position && !o.isInstancedMesh ? (g.index ? g.index.count : g.attributes.position.count) / 3 : 0; if (n < 1500) return; try { const hero = n > 60000; o.userData.rlod = [g, thin(g, hero ? 38000 : n * .45 | 0, hero ? .0018 : .0022), o.userData.rlod?.[2] || thin(g, Math.max(500, n * .12 | 0), .06, 1)]; } catch { } });
+  const reaper = new Reaper(scene, bikeM, W); if (await lodReady) reaper.root.traverse(o => { const g = o.isMesh && o.geometry, n = g ? g.index.count / 3 : 0; if (n > 900) try { o.userData.rlod = [g, thin(g, n * .55 | 0, .0022), thin(g, Math.max(400, n * .14 | 0), .05, 1)]; } catch { } });
   const traffic = buildTraffic(C, paint, scene, 16), phys = new BikePhysics(W), chase = new ChaseCamera(), snd = new Sound(), fx = effects(), crowd = pipe.crowd = new Crowd(scene, C, mobile ? 130 : 180, { mat: Mt.crowdMaterial(), depth: Mt.crowdDepth() }); sigM.uniforms.uClock = C.clock; snd.on = store.get('sound', true);
 
   // ekran wyboru: obie postaci stoją przy swoich maszynach na deptaku Karla Johana
@@ -194,14 +196,14 @@ async function boot() {
       B.textContent = `${$('ver').firstChild.textContent} · ${pipe.W}×${pipe.H} · obraz ${old[0] + 1}/4\n${d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)} · ekran ×${devicePixelRatio}\n\n` + L.map(([n, m, c]) => `${n.padEnd(25)}${m.toFixed(1).padStart(6)} ms${n === 'cała klatka' ? `  (procesor ${c.toFixed(1)})` : `  ${(m - full).toFixed(1)}`}`).join('\n') + `\n${'ruch i fizyka'.padEnd(25)}${sm.toFixed(1).padStart(6)} ms\n\nZrób zrzut ekranu. Dotknij, żeby zamknąć.`;
     } catch (e) { B.textContent = 'Test się nie udał: ' + e.message; pipe.off = {}; } rt.dispose(); B.onclick = () => { B.style.display = 'none'; last = 0; window.__manual = was; };
   };
-  $('road').onclick = () => { respawn(); play(); }; $('swap').onclick = () => { started = playing = false; document.body.className = 'menu'; $('go').textContent = 'Jedź'; spawn(); safe = null; cast(); }; $('go').onclick = play; $('pause').onclick = pause; document.addEventListener('visibilitychange', () => { if (document.hidden && playing) pause(); });
+  $('road').onclick = () => { respawn(); play(); }; $('swap').onclick = () => { reaper.reset(); reaper.cool = 0; started = playing = false; document.body.className = 'menu'; $('go').textContent = 'Jedź'; spawn(); safe = null; cast(); }; $('go').onclick = play; $('pause').onclick = pause; document.addEventListener('visibilitychange', () => { if (document.hidden && playing) pause(); });
 
   choose(store.get('ride', 0) | 0);
 
   // ---------- minimapa ----------
   const map = $('map'), mg = map.getContext('2d'), MS = 2, big = document.createElement('canvas'), bx0 = C.minX - 20, bz0 = -150; big.width = (C.maxX - bx0 + 20) * MS; big.height = 860 * MS;
   { const g = big.getContext('2d'); g.scale(MS, MS); g.translate(-bx0, -bz0); g.fillStyle = '#4b5661'; g.fillRect(bx0, bz0, 2000, 1000); g.fillStyle = '#16384a'; g.beginPath(); C.coast.forEach((c, i) => g[i ? 'lineTo' : 'moveTo'](c[1][0], c[1][1])); g.lineTo(3000, 2000); g.lineTo(-1000, 2000); g.fill(); const poly = (p, f) => { g.fillStyle = f; g.beginPath(); p.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](q[0], q[1])); g.closePath(); g.fill(); }; for (const c of C.cells) poly(C.slabs[C.cells.indexOf(c)].pts, c.k === 'park' || c.k === 'palace' ? '#2f5a3b' : '#1d242b'); for (const p of C.polys) if (p.solid) poly(p.pts, '#2b343d'); const { o, u, v } = C.opera, O = (a, c) => [o[0] + u[0] * a + v[0] * c, o[1] + u[1] * a + v[1] * c]; poly([O(-46, 0), O(46, 0), O(46, 100), O(-46, 100)], '#e9e6df'); }
-  const drawMap = () => { const s = map.width, k = s / 260; mg.setTransform(1, 0, 0, 1, 0, 0); mg.fillStyle = '#1d242b'; mg.fillRect(0, 0, s, s); mg.translate(s / 2, s * .6); mg.rotate(chase.yaw + Math.PI); mg.scale(k / MS, k / MS); mg.drawImage(big, -(phys.x - bx0) * MS, -(phys.z - bz0) * MS); mg.setTransform(1, 0, 0, 1, 0, 0); mg.fillStyle = '#fff'; for (const c of traffic.cars) { const dx = c.x - phys.x, dz = c.z - phys.z, a = chase.yaw + Math.PI, x = s / 2 + (dx * Math.cos(a) - dz * Math.sin(a)) * k, y = s * .6 + (dx * Math.sin(a) + dz * Math.cos(a)) * k; mg.globalAlpha = .7; mg.fillRect(x - 2, y - 2, 4, 4); } mg.globalAlpha = 1; mg.translate(s / 2, s * .6); mg.rotate(-wrapPi(phys.yaw - chase.yaw)); mg.fillStyle = '#e4ff1a'; mg.beginPath(); mg.moveTo(0, -13); mg.lineTo(9, 10); mg.lineTo(0, 5); mg.lineTo(-9, 10); mg.fill(); };
+  const drawMap = () => { const s = map.width, k = s / 260; mg.setTransform(1, 0, 0, 1, 0, 0); mg.fillStyle = '#1d242b'; mg.fillRect(0, 0, s, s); mg.translate(s / 2, s * .6); mg.rotate(chase.yaw + Math.PI); mg.scale(k / MS, k / MS); mg.drawImage(big, -(phys.x - bx0) * MS, -(phys.z - bz0) * MS); mg.setTransform(1, 0, 0, 1, 0, 0); mg.fillStyle = '#fff'; for (const c of traffic.cars) { const dx = c.x - phys.x, dz = c.z - phys.z, a = chase.yaw + Math.PI, x = s / 2 + (dx * Math.cos(a) - dz * Math.sin(a)) * k, y = s * .6 + (dx * Math.sin(a) + dz * Math.cos(a)) * k; mg.globalAlpha = .7; mg.fillRect(x - 2, y - 2, 4, 4); } mg.globalAlpha = 1; if (reaper.on) { const dx = reaper.x - phys.x, dz = reaper.z - phys.z, a = chase.yaw + Math.PI; let x = (dx * Math.cos(a) - dz * Math.sin(a)) * k, y = (dx * Math.sin(a) + dz * Math.cos(a)) * k; const f = Math.min(1, s * .34 / (Math.hypot(x, y) || 1)); mg.fillStyle = '#ff2a1f'; mg.beginPath(); mg.arc(s / 2 + x * f, s * .6 + y * f, 8, 0, 7); mg.fill(); } mg.translate(s / 2, s * .6); mg.rotate(-wrapPi(phys.yaw - chase.yaw)); mg.fillStyle = '#e4ff1a'; mg.beginPath(); mg.moveTo(0, -13); mg.lineTo(9, 10); mg.lineTo(0, 5); mg.lineTo(-9, 10); mg.fill(); };
 
   const v3 = new THREE.Vector3(), focus = new THREE.Vector3(); const v4 = new THREE.Vector3(); let hudT = 0, sprayT = 0, sheetT = 0, splT = 0, pudN = 0, shiftN = 0, footN = true;
   // ---------- wypadek ----------
@@ -215,6 +217,14 @@ async function boot() {
     if (crash.wet && !crash.splash) { crash.splash = true; snd.hit(1.2, 900); hap.hit(260, 1); pipe.lens.splash(1); }
     if (crash.done || crash.real > 6 || press && !held && crash.real > .9) crash.out = (crash.out || 0) + real; if (crash.out) { fade = clamp((crash.out - (crash.done ? .35 : 0)) / .35, 0, 1); if (fade >= 1) { respawn(); fade = 1; } }
   }
+  // żniwiarz: co jego ciosy robią z graczem
+  const smoke = (x, y, z, n, k = 1) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, s = (.6 + Math.random() * 2.6) * k; fx.puff(x + Math.cos(a) * .4, y + .3 + Math.random() * 1.1, z + Math.sin(a) * .4, phys.vx * .5 + Math.cos(a) * s, .5 + Math.random() * 1.6, phys.vz * .5 + Math.sin(a) * s, .35, 1.7, .34, 1.3); } };
+  const shove = (s, k) => { phys.vx += Math.cos(phys.yaw) * s * k; phys.vz -= Math.sin(phys.yaw) * s * k; phys.r -= s * k * .09; chase.shake = Math.max(chase.shake, .75); snd.clang(1); hap.hit(150, 1); };
+  const reapFx = {
+    hit(h, s) { snd.clang(1.2); if (crash.J && wreck(h)) return true; shove(s, 6); return false; },
+    shove: s => shove(s, 5.2), bell() { snd.bell(); hap.hit(90, .7); }, whoosh(k) { snd.whoosh(k); hap.hit(k ? 60 : 35, k ? .8 : .5); },
+    clang(x, y, z) { snd.clang(.8); hap.hit(80, .8); chase.shake = Math.max(chase.shake, .45); smoke(x, y - .3, z, 8, .7); }, poof(x, y, z) { smoke(x, y, z, 26); },
+  };
   const lite = () => { const q = phys.speed / phys.S.vmax; return clamp((q - .44) / .54, 0, 1) ** 1.15; }; // smużenie świateł miasta: wchodzi płynnie przed połową prędkości maksymalnej, dalej coraz dłuższe
   let tailQ = 0;
   function sim(real) {
@@ -230,7 +240,7 @@ async function boot() {
       if (sink > 0) { sink -= dt; phys.vx *= Math.exp(-3 * dt); phys.vz *= Math.exp(-3 * dt); phys.y = Math.max(-3.2, phys.y); fade = clamp(1.4 - sink * 1.6, 0, 1); if (sink <= 0) { respawn(); } } else fade = Math.max(0, fade - dt * 2.2);
       if (phys.cue !== cue) { cue = phys.cue; hap.hit(35, .8); chase.shake = Math.max(chase.shake, .28); }
     }
-    crowd.update(dt, started ? phys : { x: stage3.S[0], z: stage3.S[1], yaw: stage3.yaw, speed: 0 }, started && !crash?.on); traffic.update(dt, phys); if (crash.on) { if (playing) crash.show(dt, t); } else if (started) bike.update(phys, dt, t); else RIDES.forEach((q, k) => q.bike.update(stage3.ps[k], dt, t));
+    crowd.update(dt, started ? phys : { x: stage3.S[0], z: stage3.S[1], yaw: stage3.yaw, speed: 0 }, started && !crash?.on); traffic.update(dt, phys); reaper.update(dt, phys, !playing || sink > 0 ? 0 : crash.on ? -1 : 1, reapFx); snd.reaper(reaper.on && playing ? reaper : null, chase); if (crash.on) { if (playing) crash.show(dt, t); } else if (started) bike.update(phys, dt, t); else RIDES.forEach((q, k) => q.bike.update(stage3.ps[k], dt, t));
     if (!started) fade = Math.max(0, fade - dt * 2.6);
     if (crash.on) { if (playing) crash.camera(real, chase); } else if (playing || !started) chase.update(dt, phys, W);
     // ślady, dym, mgiełka wodna spod koła
@@ -268,9 +278,10 @@ async function boot() {
     else if (crash.on) { const p = crash.pos; dofV[0] = Math.max(1.2, Math.hypot(cam.position.x - p.x, cam.position.y - p.y, cam.position.z - p.z)); dofV[1] = .014; dofV[2] = .011; dofV[3] = .8; }
     else { dofV[0] = 6; dofV[3] = 16; dofV[1] = .0042 * (1 - .8 * clamp(phys.speed / 30, 0, 1)); dofV[2] = .006; if (phys.speed > 27.7) return null; } return dofV;
   }
+  const reapE = $('reap'); let reapS = ''; const reapHud = () => { const r = reaper, on = r.on && !crash.on, side = r.lat > 0 ? 'l' : 'r', d = Math.round(Math.max(1, Math.hypot(r.x - phys.x, r.z - phys.z))), k = !on ? '' : r.warn ? 'hit ' + side : d > 7 ? 'near' : 'near ' + side, tx = !on ? '' : r.warn ? 'Hamuj albo skręć!' : d > 7 ? `Żniwiarz ${d} m` : 'Żniwiarz obok'; if (k + tx === reapS) return; reapS = k + tx; reapE.className = k; if (tx) reapE.textContent = tx; };
   let rpmN = -1; function hud(dt) {
     const rr = clamp(phys.rpm / (phys.S.top * 1.068), 0, 1); hudT += dt; if (hudT < .066) return; hudT = 0; const ra = Math.round(rr * 50) * 2; if (ra !== rpmN) { rpmN = ra; $('rpm').style.strokeDasharray = `${ra} 1000`; } $('dash').classList.toggle('lim', phys.rpm > phys.S.up); // Safari rysuje licznik na procesorze, więc tylko kilkanaście razy na sekundę i tylko przy zmianie
-    $('kmh').textContent = Math.round(phys.kmh); $('gear').textContent = phys.speed < .5 && !inp.gas ? 'N' : phys.gear + 1; drawMap(); const s = C.street(phys.x, phys.z); if (s && s !== street) { street = s; $('street').textContent = s; }
+    reapHud(); $('kmh').textContent = Math.round(phys.kmh); $('gear').textContent = phys.speed < .5 && !inp.gas ? 'N' : phys.gear + 1; drawMap(); const s = C.street(phys.x, phys.z); if (s && s !== street) { street = s; $('street').textContent = s; }
   }
   function frame(now) {
     requestAnimationFrame(frame); if (window.__manual) return; const raw = last ? (now - last) / 1000 : 1 / 60; last = now; const dt = Math.min(raw, .05); t += dt; if (started && !playing) { snd.update(phys, false, 0); if (document.hidden) return; }
@@ -282,12 +293,12 @@ async function boot() {
       else if (ms < 17.4) { if (++good > 6 && lv < cap) { level(lv + 1); good = 0; hold = .6; } } else good = 0; } } }
   }
   hold = 1.5; pipe.aniso(tier);
-  await step(.88, 'Kompiluję shadery'); sim(1 / 60); draw(1 / 60); started = true; cast(); draw(1 / 60); started = false; cast(); await step(1, 'Gotowe'); // oba motocykle na próbę, żeby wybór ani pierwszy zakręt niczego już nie kompilował
+  await step(.88, 'Kompiluję shadery'); sim(1 / 60); draw(1 / 60); started = true; cast(); reaper.root.visible = true; draw(1 / 60); reaper.root.visible = false; started = false; cast(); await step(1, 'Gotowe'); // oba motocykle na próbę, żeby wybór ani pierwszy zakręt niczego już nie kompilował
   // stan przeżywa podmianę wersji strony
   const h = window.claude?.hot; h?.snapshot?.(() => ({ x: phys.x, z: phys.z, yaw: phys.yaw, started })); h?.ready?.(d => { if (d && d.started) { phys.reset(d.x, d.z, d.yaw); chase.reset(); started = true; pause(); $('go').textContent = 'Jedź dalej'; } });
   document.body.className = 'menu'; requestAnimationFrame(frame);
   window.__back = () => { if (!playing) return false; pause(); return true; };
-  window.__game = { crash, wreck, stage3, hap, get bike() { return bike; }, choose, RIDES, phys, chase, inp, keys, C, G, pipe, cam, traffic, renderer, TIMES, setTime, play, step(n, d = 1 / 60) { for (let i = 0; i < n; i++) { t += d; sim(d); } }, draw: () => { draw(1 / 60); hud(1); }, setTier: k => { tier = k; auto = k; pipe.setTier(k); }, get tier() { return tier; }, setCam: (p, l, f = 45) => { cam.position.set(...p); cam.up.set(0, 1, 0); cam.lookAt(...l); cam.fov = f; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); focus.set(...l); renderer.info.reset(); pipe.render(cam, focus, { speed: 0, fade: 0, sh: started ? 0 : 5 }); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
+  window.__game = { crash, wreck, reaper, snd, get playing() { return playing; }, stage3, hap, get bike() { return bike; }, choose, RIDES, phys, chase, inp, keys, C, G, pipe, cam, traffic, renderer, TIMES, setTime, play, step(n, d = 1 / 60) { for (let i = 0; i < n; i++) { t += d; sim(d); } }, draw: () => { draw(1 / 60); hud(1); }, setTier: k => { tier = k; auto = k; pipe.setTier(k); }, get tier() { return tier; }, setCam: (p, l, f = 45) => { cam.position.set(...p); cam.up.set(0, 1, 0); cam.lookAt(...l); cam.fov = f; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); focus.set(...l); renderer.info.reset(); pipe.render(cam, focus, { speed: 0, fade: 0, sh: started ? 0 : 5 }); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }
 function fail(m) { document.body.className = 'load'; $('loadtxt').textContent = m; $('bar').parentElement.style.display = 'none'; }
 addEventListener('error', e => { if (document.body.className === 'load') fail('Gra nie wystartowała: ' + e.message); });

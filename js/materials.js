@@ -350,7 +350,7 @@ in vec3 aCol; in vec4 aMat; in float aAO; out vec3 vW,vN,vC,vL; out float vA; fl
         return h*.0030; }
       #endif
 
-      void main(){ vec3 N=normalize(vN),V=normalize(cameraPosition-vW); if(!gl_FrontFacing) N=-N; int k=int(vM.w+.5);
+      void main(){ vec3 N=normalize(vN),V=normalize(cameraPosition-vW); if(!gl_FrontFacing) N=-N; int k=int(vM.w+.5); if(k==11){ oCol=vec4(vec3(.0005),1.); return; } // 11: wnętrze kaptura żniwiarza, czysta czerń
         Surf s; s.alb=vC; s.metal=vM.x; s.rough=vM.y; s.emi=vC*vM.z; s.ao=vA; s.spec=1.; vec3 gn=N; float kick=uKick;
         float dist=length(cameraPosition-vW); float near=smoothstep(16.,5.,dist);
         if(k==1){ // klocki bieżnika Pirelli Scorpion Rally: normalna z pochodnych wysokości
