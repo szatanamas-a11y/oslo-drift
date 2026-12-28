@@ -4,7 +4,7 @@ Gra motocyklowa 3D na telefon (iPhone, ekran w poziomie). Miasto w stylu Oslo, d
 
 - Gra na żywo: https://szatanamas-a11y.github.io/oslo-drift/ (gałąź `gh-pages`, zbudowane pliki; `main` ma to samo)
 - Źródła: ta gałąź, `source`
-- Stan: **Wersja 54**. Numer jest w `index.html` (`<p id="ver">`), podbijaj przy każdej publikacji.
+- Stan: **Wersja 55**. Numer jest w `index.html` (`<p id="ver">`), podbijaj przy każdej publikacji.
 
 ## Uruchomienie
 
@@ -34,6 +34,7 @@ Wersja nierozpakowana też działa: podaj katalog główny dowolnym serwerem i o
 | `rider.js`, `body.js` | kierowcy, pozy, animacja; wyglądy w `LOOKS` |
 | `rd5.js` | **generowany** model czerwonej postaci (siatka, kości, atlas); nie edytuj ręcznie |
 | `delivery.js` | dostawy: ludzie z torbami, walce światła, trail do klienta |
+| `clock.js` | żółty licznik czasu dostawy |
 | `lite.js` | lekka grafika, domyślna na telefonie |
 | `play.js` | szary plac testowy, `PLAY = true` włącza go zamiast miasta |
 | `lens.js`, `audio.js`, `haptics.js` | krople na ekranie, dźwięk, wibracje |

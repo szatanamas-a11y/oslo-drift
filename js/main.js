@@ -16,6 +16,7 @@ import { Virt, Trees } from './virt.js';
 import { lodReady, thin } from './lod.js';
 import { Facades } from './kit.js';
 import { Crowd } from './crowd.js';
+import { clockFace } from './clock.js';
 import { Delivery } from './delivery.js';
 import { decals, decalTexture } from './decals.js';
 import { Sound } from './audio.js';
@@ -230,7 +231,8 @@ async function boot() {
   }
   // ---------- dostawy ----------
   let sayT = 0; const say = m => { const e = $('say'); e.textContent = m; e.classList.add('on'); sayT = 1.7; };
-  const jobs = PLAY ? null : new Delivery(scene, C, { say, sound(d) { snd.ding(d); hap.hit(d ? 70 : 45, d ? .9 : .6); } }); if (jobs) jobs.cam = chase; jobs?.reset(); $('job').hidden = !jobs; let jobS = '';
+  const jobs = PLAY ? null : new Delivery(scene, C, { say, sound(d) { snd.ding(d); hap.hit([45, 70, 25, 120][d], [.6, .9, .4, 1][d]); } }); if (jobs) jobs.cam = chase; jobs?.reset(); $('job').hidden = !jobs; let jobS = '';
+  const jobClock = clockFace($('clock'));
   const jobHud = dt => { if (sayT > 0 && (sayT -= dt) <= 0) $('say').classList.remove('on'); if (!jobs) return; const h = jobs.hud(), k = JSON.stringify(h); if (k === jobS) return; jobS = k; $('job').className = h.drop ? 'drop' : ''; $('jobt').textContent = h.txt; $('jobd').textContent = h.go ? h.d + ' m' : ''; $('jobc').textContent = h.done ? `Dostawy ${h.done} · ${h.cash} kr` : ''; [...$('jobn').children].forEach((e, i) => e.classList.toggle('f', i < h.n)); };
   // żniwiarz: co jego ciosy robią z graczem
   const smoke = (x, y, z, n, k = 1) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, s = (.6 + Math.random() * 2.6) * k; fx.puff(x + Math.cos(a) * .4, y + .3 + Math.random() * 1.1, z + Math.sin(a) * .4, phys.vx * .5 + Math.cos(a) * s, .5 + Math.random() * 1.6, phys.vz * .5 + Math.sin(a) * s, .35, 1.7, .34, 1.3); } };
@@ -301,7 +303,7 @@ async function boot() {
     else { dofV[0] = 6; dofV[3] = 16; dofV[1] = .0042 * (1 - .8 * clamp(phys.speed / 30, 0, 1)); dofV[2] = .006; if (phys.speed > 27.7) return null; } return dofV;
   }
   const reapE = $('reap'); let reapS = ''; const reapHud = () => { const r = reaper, on = r.on && !crash.on, side = r.lat > 0 ? 'l' : 'r', d = Math.round(Math.max(1, Math.hypot(r.x - phys.x, r.z - phys.z))), k = !on ? '' : r.warn ? 'hit ' + side : d > 7 ? 'near' : 'near ' + side, tx = !on ? '' : r.warn ? 'Hamuj albo skręć!' : d > 7 ? `Żniwiarz ${d} m` : 'Żniwiarz obok'; if (k + tx === reapS) return; reapS = k + tx; reapE.className = k; if (tx) reapE.textContent = tx; };
-  let rpmN = -1; function hud(dt) {
+  let rpmN = -1; function hud(dt) { if (jobs) jobClock(crash.on ? null : jobs.time(), dt);
     const rr = clamp(phys.rpm / (phys.S.top * 1.068), 0, 1); hudT += dt; if (hudT < .066) return; hudT = 0; const ra = Math.round(rr * 50) * 2; if (ra !== rpmN) { rpmN = ra; $('rpm').style.strokeDasharray = `${ra} 1000`; } $('dash').classList.toggle('lim', phys.rpm > phys.S.up); // Safari rysuje licznik na procesorze, więc tylko kilkanaście razy na sekundę i tylko przy zmianie
     reapHud(); jobHud(.066); $('kmh').textContent = Math.round(phys.kmh); $('gear').textContent = phys.speed < .5 && !inp.gas ? 'N' : phys.gear + 1; drawMap(); const s = C.street(phys.x, phys.z); if (s && s !== street) { street = s; $('street').textContent = s; }
   }

@@ -41,6 +41,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-he
 #reap{position:absolute;left:0;right:0;top:0;bottom:0;padding-top:calc(var(--t) + 16px);text-align:center;font-size:18px;line-height:1.2;font-weight:700;opacity:0;transition:opacity .25s}#reap.near,#reap.hit{opacity:1}#reap::before,#reap::after{content:'';position:absolute;top:0;bottom:0;width:34%;opacity:0;transition:opacity .12s}#reap::before{left:0;background:linear-gradient(90deg,#d80f08b8,#d80f0800)}#reap::after{right:0;background:linear-gradient(270deg,#d80f08b8,#d80f0800)}#reap.near.l::before,#reap.near.r::after{opacity:.3}#reap.hit.l::before,#reap.hit.r::after{opacity:1}#reap.hit{font-size:26px}
 /* zlecenie: co i gdzie, ile toreb w plecaku, zarobek */
 #job{--k:#ffc72e;text-shadow:0 0 2px #000c,0 1px 5px #000b,0 0 14px #0007;position:absolute;left:calc(var(--l) + 22px);top:calc(var(--t) + 130px);line-height:1.15;font-weight:700;font-size:15px}#job.drop{--k:#35e08a}#jobd{color:var(--k);font-size:24px;line-height:1.05;font-variant-numeric:tabular-nums;margin-right:8px}#jobc{font-size:14px;font-variant-numeric:tabular-nums}#jobn{display:inline-flex;gap:4px;vertical-align:2px}#jobn i{width:11px;height:13px;border:2px solid #f4f1ea;border-radius:2px;opacity:.55}#jobn i.f{background:#35e08a;border-color:#35e08a;opacity:1}
+#clock{position:absolute;left:50%;top:0;width:128px;height:50px;margin-left:-64px;opacity:0;transition:opacity .15s;will-change:transform,opacity}#clock.on{opacity:1}
 #say{position:absolute;right:calc(var(--r) + 78px);top:calc(var(--t) + 24px);text-align:right;font-weight:700;font-size:19px;opacity:0;transform:translateY(6px);transition:opacity .15s,transform .15s}#say.on{opacity:1;transform:none}
 #pause{position:absolute;right:calc(var(--r) + 16px);top:calc(var(--t) + 14px);width:48px;height:48px;border-radius:50%;background:#0d111466;pointer-events:auto;display:grid;place-items:center}#pause i{display:block;width:16px;height:18px;border:solid var(--ink);border-width:0 5px}
 /* gałka i przyciski jak na padzie: neutralne, półprzezroczyste */
@@ -60,7 +61,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-he
 <div id="hud">
   <div id="reap" role="status"></div>
   <div id="mapbox"><canvas id="map" width="208" height="208"></canvas><div id="street"></div></div>
-  <div id="job"><div id="jobt"></div><div><span id="jobd"></span><span id="jobn"><i></i><i></i><i></i><i></i></span></div><div id="jobc"></div></div><div id="say" role="status"></div>
+  <div id="job"><div id="jobt"></div><div><span id="jobd"></span><span id="jobn"><i></i><i></i><i></i><i></i></span></div><div id="jobc"></div></div><div id="say" role="status"></div><canvas id="clock" width="512" height="200" role="timer" aria-label="Czas na dostawę"></canvas>
   <div id="dash"><svg viewBox="0 0 300 68" aria-hidden="true"><path id="arc0" d="M0.0 68.0A223.0 223.0 0 0 1 261.4 39.8"/><path id="arcR" d="M261.4 39.8A223.0 223.0 0 0 1 300.0 68.0"/><path id="tick" d="M27.4 55.2L29.1 57.6M52.3 40.4L53.6 43.1M78.9 29.0L79.9 31.9M106.8 21.4L107.4 24.3M135.5 17.5L135.9 23.5M164.5 17.5L164.3 20.5M193.2 21.4L192.6 24.3M221.1 29.0L220.1 31.9M247.7 40.4L246.4 43.1M272.6 55.2L269.2 60.1"/><path id="rpm" pathLength="100" d="M0.0 68.0A223.0 223.0 0 0 1 300.0 68.0"/></svg><div id="read"><span id="gear">N</span><span id="kmh">0</span><span id="unit">km/h</span></div></div>
   <button id="pause" aria-label="Pauza"><i></i></button>
   <div id="stick" aria-hidden="true"><div id="knob"></div></div>
@@ -74,7 +75,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-he
   <div id="set">
     <div id="times" role="group" aria-label="Pora dnia"></div>
     <div class="row"><button id="liteb"></button><button id="quality"></button><button id="snd"></button><button id="hap"></button><button id="fs"></button><button id="road">Wróć na drogę</button><button id="bench">Test płynności</button><button id="swap">Zmień postać</button></div>
-    <p id="ver">Wersja 54, lżejsza grafika<span id="fps"></span></p>
+    <p id="ver">Wersja 55, czas na dostawę<span id="fps"></span></p>
   </div>
 </div>
 <div id="load"><p id="loadtxt">Wczytuję</p><div id="track"><div id="bar"></div></div></div>

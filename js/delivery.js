@@ -6,7 +6,7 @@ import { COMMON } from './glsl.js';
 import { makeMat, OUT, G } from './materials.js';
 import { LITE } from './lite.js';
 const cl = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, ss = t => { t = cl(t); return t * t * (3 - 2 * t); }, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), hyp = Math.hypot, rnd = Math.random;
-const CAP = 4, OFFERS = 3, REACH = 7, N = 26; // ile toreb wchodzi do plecaka, ilu pracowników czeka, zasięg łapania w metrach
+const CAP = 4, OFFERS = 3, REACH = 8.75, N = 26; // ile toreb wchodzi do plecaka, ilu pracowników czeka, zasięg łapania w metrach
 // rodzaj: 0 burgerownia, 1 kawiarnia, 2 pizzeria, 3 klient. Stroje bez znaków firmowych.
 const SHOP = [{ n: 'burger', got: 'Burger w torbie' }, { n: 'kawa', got: 'Kawa w torbie' }, { n: 'pizza', got: 'Pizza w torbie' }];
 
@@ -101,12 +101,12 @@ export class Delivery {
     this.vis = 0;
     this.write([]);
   }
-  reset() { this.pp.length = this.fly.length = this.bags.length = 0; this.goal = this.px = null; this.done = this.cash = 0; this.vis = 0; this.rt = 0; this.first = true; this.way = null; this.trail.visible = false; for (const m of this.marks) m.visible = false; this.write([]); }
+  reset() { this.pp.length = this.fly.length = this.bags.length = 0; this.goal = this.px = null; this.done = this.cash = 0; this.vis = 0; this.rt = 0; this.first = true; this.miss = 0; this.way = null; this.trail.visible = false; for (const m of this.marks) m.visible = false; this.write([]); }
   // punkt na najbliższej ulicy
   snap(x, z) { let best = null, bd = 1e9; for (const e of this.C.edges) { const px = x - e.A[0], pz = z - e.A[1], s = cl(px * e.t[0] + pz * e.t[1], 0, e.L), d = hyp(px - e.t[0] * s, pz - e.t[1] * s); if (d < bd) { bd = d; best = { e, s, d }; } } return best; }
   // najkrótsza trasa ulicami; zawracanie kosztuje, więc strzałka woli prowadzić do przodu
-  dist(from, yaw) { const D = new Map(), pr = new Map(), e = from.e, f = Math.sin(yaw) * e.t[0] + Math.cos(yaw) * e.t[1], Qe = new Set(); D.set(e.a + '', from.s + (f > .3 ? 45 : 0)); D.set(e.b + '', e.L - from.s + (f < -.3 ? 45 : 0)); for (const k of D.keys()) Qe.add(k); while (Qe.size) { let k, m = 1e9; for (const q of Qe) if (D.get(q) < m) { m = D.get(q); k = q; } Qe.delete(k); for (const { to, e: w } of this.adj.get(k)) { const c = m + w.L + 6; if (c < (D.get(to) ?? 1e9)) { D.set(to, c); pr.set(to, k); Qe.add(to); } } } return { D, pr, from, f }; }
-  to(R, q) { const { D, pr, from, f } = R, e = q.e; let best = 1e9, end = null; if (from.e === e) { const ds = q.s - from.s; best = Math.abs(ds) + (ds * f < -.3 * Math.abs(ds) ? 45 : 0); } const a = D.get(e.a + '') + q.s, b = D.get(e.b + '') + e.L - q.s; if (a < best) { best = a; end = e.a + ''; } if (b < best) { best = b; end = e.b + ''; } return { d: best, end, path: () => { const P = [q.st]; P.unshift([e.A[0] + e.t[0] * q.s, e.A[1] + e.t[1] * q.s]); for (let k = end; k; k = pr.get(k)) P.unshift(this.nodes.get(k)); return P; } }; }
+  dist(from, yaw) { const D = new Map(), pr = new Map(), e = from.e, f = Math.sin(yaw) * e.t[0] + Math.cos(yaw) * e.t[1], Qe = new Set(); D.set(e.a + '', from.s + (f > .3 ? 45 : 0)); D.set(e.b + '', e.L - from.s + (f < -.3 ? 45 : 0)); for (const k of D.keys()) Qe.add(k); while (Qe.size) { let k, m = 1e9; for (const q of Qe) if (D.get(q) < m) { m = D.get(q); k = q; } Qe.delete(k); for (const { to, e: w } of this.adj.get(k)) { if (w === e) continue; const c = m + w.L + 6; if (c < (D.get(to) ?? 1e9)) { D.set(to, c); pr.set(to, k); Qe.add(to); } } } return { D, pr, from, f }; }
+  to(R, q) { const { D, pr, from, f } = R, e = q.e; let best = 1e9, end = null; if (from.e === e) { const ds = q.s - from.s; best = Math.abs(ds) + (ds * f < -.3 * Math.abs(ds) ? 45 : 0); } const back = k => from.e === e && !pr.has(k) ? 1e9 : D.get(k), a = back(e.a + '') + q.s, b = back(e.b + '') + e.L - q.s; if (a < best) { best = a; end = e.a + ''; } if (b < best) { best = b; end = e.b + ''; } return { d: best, end, path: () => { const P = [q.st]; P.unshift([e.A[0] + e.t[0] * q.s, e.A[1] + e.t[1] * q.s]); for (let k = end; k; k = pr.get(k)) P.unshift(this.nodes.get(k)); return P; } }; }
   // miejsce na krawędzi: przy krawężniku albo w luce między autami, z wolnym przejściem od ściany
   ahead(R, q) { const P = this.to(R, q).path(), a = R.from, e = a.e, x = e.A[0] + e.t[0] * a.s, z = e.A[1] + e.t[1] * a.s, t = e.t, g = R.f < 0 ? -1 : 1; return ((P[0][0] - x) * t[0] + (P[0][1] - z) * t[1]) * g > -8; } // czy trasa zaczyna się do przodu, bez zawracania
   spot(ok) {
@@ -127,14 +127,14 @@ export class Delivery {
         // pracownicy, którzy zostali daleko, znikają; nowi pojawiają się 90 do 300 m dalej ulicami
         this.pp = this.pp.filter(q => !(q.done && hyp(q.x - p.x, q.z - p.z) > 45 && q.t > 4 || q.kind < 3 && !q.done && q.d > 460));
         const open = this.pp.filter(q => q.kind < 3 && !q.done).length; if (open < OFFERS) { const near = this.first && !open, lo = near ? 45 : 90, hi = near ? 190 : 300, q = this.spawn([0, 1, 0, 1, 2][rnd() * 5 | 0], (x, z, e, s) => { const d = this.to(R, { e, s }).d; return d > lo && d < hi && this.ahead(R, { e, s, st: [x, z] }); }); if (q) { const r = this.to(R, q); q.d = r.d; q.r = r; this.first = false; } }
-        // cel: z pustym plecakiem najbliższa knajpa, z torbą najbliższy klient; raz wybrany klient nie zmienia się w trakcie jazdy
-        const want = this.bags.length ? this.pp.filter(q => q.kind === 3 && !q.done) : this.pp.filter(q => q.kind < 3 && !q.done), b = want.sort((a, c) => a.d - c.d)[0] || null; if (!want.includes(this.goal) || b && b.d < this.goal.d - (this.goal.kind === 3 ? 90 : 60)) this.goal = b; this.follow(p, yaw, from); }
-      this.catch(p);
+        // cel: z pustym plecakiem najbliższa knajpa, z torbą klient, któremu zostało najmniej czasu
+        const want = this.bags.length ? this.pp.filter(q => q.kind === 3 && !q.done) : this.pp.filter(q => q.kind < 3 && !q.done), b = want.sort((a, c) => a.kind === 3 ? a.left - c.left : a.d - c.d)[0] || null; if (!want.includes(this.goal) || b && (b.kind === 3 || b.d < this.goal.d - 60)) this.goal = b; this.follow(p, yaw, from); }
+      this.catch(p); this.clock(dt);
     }
     const spd = Math.max(bs, 0); for (const q of this.pp) { q.t += q.done ? dt : 0; const D = hyp(q.x - p.x, q.z - p.z), go = !q.done && D < 75 + spd * 5; if (go) q.go = true; // przy dużej prędkości wychodzą wcześniej, żeby zdążyć stanąć na krawędzi
       const T = q.go && !(q.done && q.t > 1.7) ? q.st : q.bk, dx = T[0] - q.x, dz = T[1] - q.z, l = hyp(dx, dz), sp = l < .06 ? 0 : Math.min(q.done ? 1.5 : 2.4, l * 4); if (sp) { q.x += dx / l * sp * dt; q.z += dz / l * sp * dt; } q.v += (sp - q.v) * Math.min(1, dt * 8); q.ph += q.v * dt * (q.v > 2 ? 3.2 : 4.3);
       // stoi przodem do jezdni i skręca się w stronę nadjeżdżającego
-      const base = Math.atan2(q.n[0], q.n[1]), lk = cl(wrap(Math.atan2(p.x - q.x, p.z - q.z) - base), -.75, .75) * (D < 60 && !q.done ? 1 : 0), wy = l > .5 && q.v > .3 ? Math.atan2(dx, dz) : base + lk; q.yaw += wrap(wy - q.yaw) * Math.min(1, dt * 7); const near = q.go && l < 1.2 && !q.done; q.arm += ((near ? 1 : 0) - q.arm) * Math.min(1, dt * (q.done ? 9 : 5)); q.wave += ((near && q.kind === 3 && D < 90 || near && D < 40 || q.done && q.t < 1.6 ? 1 : 0) - q.wave) * Math.min(1, dt * 7);
+      const base = Math.atan2(q.n[0], q.n[1]), lk = cl(wrap(Math.atan2(p.x - q.x, p.z - q.z) - base), -.75, .75) * (D < 60 && !q.done ? 1 : 0), wy = l > .5 && q.v > .3 ? Math.atan2(dx, dz) : base + lk; q.yaw += wrap(wy - q.yaw) * Math.min(1, dt * 7); const near = q.go && l < 1.2 && !q.done; q.arm += ((near ? 1 : 0) - q.arm) * Math.min(1, dt * (q.done ? 9 : 5)); q.wave += ((near && q.kind === 3 && D < 90 || near && D < 40 || q.done && !q.late && q.t < 1.6 ? 1 : 0) - q.wave) * Math.min(1, dt * 7);
       // nikt nie wpada pod koła: odsuwa się od przejeżdżającego motocykla
       if (on && D < 1.15) { const k = (1.15 - D) / (D || 1); q.x += (q.x - p.x) * k; q.z += (q.z - p.z) * k; } q.y += (Math.max(0, W.height(q.x, q.z, .2)) - q.y) * Math.min(1, dt * 12); }
     this.pop = Math.max(0, this.pop - dt * 3.2); if (this.pack) { const k = Math.sin(this.pop * Math.PI) * .13; this.pack.scale.set(1 + k, 1 - k * .8, 1 + k); }
@@ -147,12 +147,16 @@ export class Delivery {
   // łapanie: najbliższy punkt odcinka przejechanego w tym kroku, więc przy 280 km/h też nic nie ucieka
   catch(p) {
     const a = this.px || [p.x, p.z], bx = p.x - a[0], bz = p.z - a[1], l2 = bx * bx + bz * bz; this.px = [p.x, p.z]; if (l2 > 100) return;
-    for (const q of this.pp) { if (q.done || !q.go && hyp(q.x - p.x, q.z - p.z) > 9) continue; const hx = q.x, hz = q.z, t = l2 ? cl(((hx - a[0]) * bx + (hz - a[1]) * bz) / l2) : 0, d = hyp(hx - a[0] - bx * t, hz - a[1] - bz * t); if (d > REACH || p.y > 5) continue;
+    for (const q of this.pp) { if (q.done || !q.go && hyp(q.x - p.x, q.z - p.z) > 11.25) continue; const hx = q.x, hz = q.z, t = l2 ? cl(((hx - a[0]) * bx + (hz - a[1]) * bz) / l2) : 0, d = hyp(hx - a[0] - bx * t, hz - a[1] - bz * t); if (d > REACH || p.y > 5) continue;
       if (l2 > 1e-4 && t >= 1 && d > 1.6 && (hx - p.x) * bx + (hz - p.z) * bz > 0) continue; // jeszcze przed nami: łapie dopiero przy mijaniu
       if (q.kind < 3) { if (this.bags.length >= CAP) { if (!q.full) { q.full = 1; this.fx.say('Plecak pełny, najpierw dostawa'); } continue; }
         const from = this.snap(p.x, p.z), R = this.dist(from, p.yaw), c = this.spawn(3, (x, z, e, s) => { const D = this.to(R, { e, s }).d; return D > 150 && D < 430 && this.ahead(R, { e, s, st: [x, z] }); }) || this.spawn(3, (x, z) => hyp(x - p.x, z - p.z) > 70); if (!c) continue;
-        c.item = q.kind; c.t0 = this.t; const r = this.to(R, c); c.d = c.d0 = r.d; c.r = r; this.bags.push(c); q.done = true; q.t = 0; q.hold = 0; this.fly.push({ in: 1, a: this.hand(q), q, item: q.kind, t: 0, T: .34, r: 0, yaw: q.yaw, x: q.x, y: 1.4, z: q.z }); this.rt = 0; this.fx.say(SHOP[q.kind].got); this.fx.sound(0); }
+        c.item = q.kind; c.t0 = this.t; const r = this.to(R, c); c.d = c.d0 = r.d; c.r = r; c.left = Math.round(10 + r.d / 11 + 8 * this.bags.length); this.bags.push(c); q.done = true; q.t = 0; q.hold = 0; this.fly.push({ in: 1, a: this.hand(q), q, item: q.kind, t: 0, T: .34, r: 0, yaw: q.yaw, x: q.x, y: 1.4, z: q.z }); this.rt = 0; this.fx.say(SHOP[q.kind].got); this.fx.sound(0); }
       else { const i = this.bags.indexOf(q); if (i < 0) continue; this.bags.splice(i, 1); q.done = true; q.t = 0; const time = Math.max(4, this.t - q.t0), v = q.d0 / time, kr = Math.round((45 + q.d0 * .16) * cl(.6 + v / 26, .7, 2)); this.done++; this.cash += kr; this.fly.push({ in: 0, q, item: q.item, t: 0, T: .36, r: 0, yaw: q.yaw, x: p.x, y: 1.6, z: p.z }); this.pop = 1; this.rt = 0; this.fx.say(`Dostarczone, +${kr} kr`); this.fx.sound(1); } } }
+  // czas na dostawę: stoi w pauzie i podczas wywrotki, po zerze zamówienie przepada
+  clock(dt) { this.miss = Math.max(0, this.miss - dt); for (const q of [...this.bags]) { const a = Math.ceil(q.left); q.left -= dt; if (q === this.goal && q.left > 0 && q.left < 5 && Math.ceil(q.left) !== a) this.fx.sound(2); if (q.left > 0) continue;
+    this.bags.splice(this.bags.indexOf(q), 1); q.done = q.late = true; q.t = 0; if (this.goal === q) this.miss = .9; this.goal = this.way = null; this.rt = 0; this.fx.say('Za późno, zamówienie przepadło'); this.fx.sound(3); } }
+  time() { return this.miss > 0 ? 0 : this.goal && this.goal.kind === 3 && !this.goal.done ? Math.max(0, this.goal.left) : null; }
   // tor zostaje w miejscu, dopóki motocykl się go trzyma; nowy powstaje przy zmianie klienta albo po zjechaniu z trasy
   follow(p, yaw, from) {
     const q = this.goal; if (!q || q.kind !== 3 || !q.r) { this.way = null; return; } const w = this.way; if (w && w.q === q && w.off < 13 && !(w.back > 1)) return; this.way = this.build(p, yaw, from, q); this.mesh();
@@ -165,7 +169,7 @@ export class Delivery {
     else put(...go(side(c0, t), t, -Math.min(20, t[2] < 1 ? 0 : 20)));
     // skrzyżowania: łuk styczny do obu pasów, wierzchołek tam, gdzie pasy się przecinają
     for (let i = 1; i < V.length - 1; i++) { const a = U(V[i - 1], V[i]), b = U(V[i], V[i + 1]), dt = a[0] * b[0] + a[1] * b[1], r = Math.min(15, a[2] * .45, b[2] * .45), k = LANE / Math.max(.35, 1 + dt), X = [V[i][0] - (a[1] + b[1]) * k, V[i][1] + (a[0] + b[0]) * k]; arc(go(X, a, -r), X, go(X, b, r)); }
-    { const n = V.length, a = U(V[n - 2], T), r = Math.min(16, a[2] * .7), l = side(T, a); if (a[2] > 1) arc(go(l, a, -r), go(l, a, -2), st); else put(...st); }
+    { const n = V.length, a = U(V[n - 2], T), r = cl(a[2] * .55 - 3.5, 2.2, 16), l = side(T, a); if (a[2] > 1) arc(go(l, a, -r), go(l, a, -2), st); else put(...st); }
     // równy odstęp i wygładzenie, końce zostają
     const smp = (A, d) => { const o = [A[0]]; let c = 0; for (let i = 1; i < A.length; i++) { let a = A[i - 1]; const b = A[i]; let l = hyp(b[0] - a[0], b[1] - a[1]); while (c + l >= d) { const u = (d - c) / l; a = [mix(a[0], b[0], u), mix(a[1], b[1], u)]; o.push(a); l = hyp(b[0] - a[0], b[1] - a[1]); c = 0; } c += l; } o.push(A[A.length - 1]); return o; };
     let L = 0; for (let i = 1; i < O.length; i++) L += hyp(O[i][0] - O[i - 1][0], O[i][1] - O[i - 1][1]); let W = smp(O, Math.max(STEP, L / (TM - 4))); for (let n = 0; n < 5; n++) W = W.map((c, i) => i && i < W.length - 1 ? [(W[i - 1][0] + 2 * c[0] + W[i + 1][0]) / 4, (W[i - 1][1] + 2 * c[1] + W[i + 1][1]) / 4] : c); W = W.slice(0, TM);
@@ -178,7 +182,7 @@ export class Delivery {
     const q = this.goal, w = this.way, show = !!(on && w && w.q === q), M = this.trail, U = M.material.uniforms; this.vis += ((show ? 1 : 0) - this.vis) * Math.min(1, dt * (show ? 6 : 12)); M.visible = this.vis > .02; if (show) { this.track(dt, p); U.uS.value = w.s; } U.uA.value = this.vis; U.uC.value.setRGB(...COL.drop, THREE.LinearSRGBColorSpace);
     // walec: człowiek stoi w środku, z daleka walec jest większy; po odbiorze gaśnie
     const cp = this.cam && this.cam.pos ? this.cam.pos : [p.x, 1.5, p.z]; this.marks.forEach((m, i) => { const o = this.pp[i]; if (o) o.lit = (o.lit ?? 0) + ((o.done ? 0 : 1) - (o.lit ?? 0)) * Math.min(1, dt * (o.done ? 7 : 5)); m.visible = !!o && o.lit > .03; if (!m.visible) return;
-      const d = hyp(o.x - cp[0], o.z - cp[2]), far = ss((d - 14) / 75), c = o.kind === 3 ? COL.drop : COL.pick, r = (1.45 + .9 * far) * (.75 + .25 * o.lit); m.position.set(o.x, o.y + .03, o.z); m.wall.scale.set(r, 10 + 8 * far, r); m.ring.scale.setScalar(r); for (const e of m.children) { e.material.uniforms.uC.value.setRGB(...c, THREE.LinearSRGBColorSpace); e.material.uniforms.uA.value = (o.kind === 3 && o !== q ? .45 : 1) * o.lit; } });
+      const d = hyp(o.x - cp[0], o.z - cp[2]), far = ss((d - 14) / 75), c = o.kind === 3 ? COL.drop : COL.pick, r = 1.25 * (1.45 + .9 * far) * (.75 + .25 * o.lit); m.position.set(o.x, o.y + .03, o.z); m.wall.scale.set(r, 12.5 + 10 * far, r); m.ring.scale.setScalar(r); for (const e of m.children) { e.material.uniforms.uC.value.setRGB(...c, THREE.LinearSRGBColorSpace); e.material.uniforms.uA.value = (o.kind === 3 && o !== q ? .45 : 1) * o.lit; } });
   }
   hud() { const q = this.goal, n = this.bags.length; return { go: !!q, drop: q && q.kind === 3, txt: !q ? 'Szukam zlecenia' : q.kind === 3 ? 'Dostarcz: ' + SHOP[q.item].n : 'Odbierz: ' + SHOP[q.kind].n, d: q ? Math.max(5, Math.round((this.way && this.way.q === q ? this.way.D[this.way.D.length - 1] - this.way.s : q.d) / 10) * 10) : 0, n, cap: CAP, done: this.done, cash: this.cash }; }
   // minimapa: trasa i ludzie; f zamienia metry na piksele mapy
