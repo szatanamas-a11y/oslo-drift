@@ -50,7 +50,7 @@ export class BikePhysics {
       beta: 0, gear: 0, rpm: 1600, throttle: 0, shiftT: 0, hic: 0, hicV: 0, hicS: 0, regrip: 0, brkT: 0, drift: 0, slide: 0, air: 0,
       wheelF: 0, wheelR: 0, spinR: 0, ax: 0, az: 0, aLong: 0, aLat: 0, slopePitch: 0,
       impact: 0, landed: 0, grounded: true, speed: 0,
-      up: 0, upV: 0, nose: 0, hop: false, wasUp: 0, jumped: 0, jx: x, jz: z, thump: 0, loose: 0, sliding: false, kick: 0, offT: 9, onT: 0, calmT: 0, kickDir: 0, cue: this.cue || 0, donut: 0, spun: 0, burn: 0, skid: 0, skidT: 0, ctrT: 0, sit: 0, sitT: 9, sitS: this.sitS || 1, brk: 0, brkS: this.brkS || 1,
+      up: 0, upV: 0, nose: 0, hop: false, wasUp: 0, jumped: 0, jx: x, jz: z, thump: 0, loose: 0, sliding: false, kick: 0, offT: 9, onT: 0, calmT: 0, kickDir: 0, cue: this.cue || 0, donut: 0, spun: 0, burn: 0, skid: 0, skidT: 0, ctrT: 0, wall: null, soft: 0, r0: 1.1, tilt: 0, sit: 0, sitT: 9, sitS: this.sitS || 1, brk: 0, brkS: this.brkS || 1,
     });
   }
   get kmh() { return this.speed * 3.6; }
@@ -295,20 +295,36 @@ export class BikePhysics {
     // ruch i pion
     let nx = this.x + this.vx * dt, nz = this.z + this.vz * dt;
     let h = w.height(nx, nz, this.y);
-    // Auto jako skocznia: z uniesionym kołem motocykl wjeżdża na nie i wybija się z dachu. Bez tego zwykłe zderzenie.
-    let roof = 0;
-    if (w.car && (this.hop || this.up > 0.09 || !this.grounded)) {
-      const c = w.car(nx, nz), sp = Math.hypot(this.vx, this.vz);
-      if (!this.hop && c && this.grounded && sp > 4.2) { const a = w.car(nx + this.vx / sp * 0.95, nz + this.vz / sp * 0.95); if (a && a.d < 0.12) { this.hop = true; this.thump = Math.max(this.thump, 2 + sp * 0.1); } }
-      if (!this.grounded && !this.hop && this.y > 1.0) this.hop = true;
+    // Auto jako skocznia: z uniesionym kołem motocykl wjeżdża na nie i wybija się z dachu. Bez uniesionego koła
+    // o wszystkim decyduje kąt natarcia (rides): przy sensownym motocykl wspina się na auto łagodnie, a im bardziej z boku
+    // i wolniej, tym wcześniej zsuwa się z powrotem na jezdnię.
+    let roof = 0; this.tilt = 0;
+    const spd = Math.hypot(this.vx, this.vz);
+    if (w.car && !this.wall && (this.hop || spd > 4.2 || !this.grounded)) {
+      const c = w.car(nx, nz);
+      if (!this.hop && c && this.grounded && spd > 4.2) {
+        const raised = this.up > 0.09, a = w.car(nx + this.vx / spd * 0.95, nz + this.vz / spd * 0.95), hit = c.d < 0.62 ? c : a && a.d < 0.12 ? a : null;
+        if (raised && a && a.d < 0.12) { this.hop = true; this.soft = 0; this.r0 = 1.1; this.thump = Math.max(this.thump, 2 + spd * 0.1); }
+        else if (hit && this.rides(hit) === 'over') { this.hop = true; this.soft = 1; this.r0 = clamp(c.d + 0.02, 0.56, 1.1); const vn = -((this.vx - hit.vx) * hit.nx + (this.vz - hit.vz) * hit.nz); if (vn > 2) this.thump = Math.max(this.thump, 1 + vn * 0.2); }
+      }
+      if (!this.grounded && !this.hop && this.y > 1.0) { this.hop = true; this.r0 = 1.1; } else if (this.grounded && !this.hop) this.soft = 0;
       if (this.hop) {
-        const q = c ? clamp((1.1 - c.d) / 1.9, 0, 1) : 0, top = q > 0 ? 1.42 * (1 - (1 - q) ** 1.55) : 0;
-        if (top > 0 && !this.grounded && top > this.y + 0.75) this.hop = false; // spadł obok auta, nie na nie
-        else { h = Math.max(h, top); roof = top; }
-        if (!c && this.grounded && this.y < 0.35) this.hop = false;
+        const H = c ? Math.min(1.42, c.p.top + 0.02) : 0, R = this.r0 + 0.8, q = c ? clamp((this.r0 - c.d) / R, 0, 1) : 0, top = q > 0 ? H * (1 - (1 - q) ** 1.55) : 0;
+        if (top > 0 && !this.soft && !this.grounded && top > this.y + 0.75) this.hop = false; // spadł obok auta, nie na nie
+        else {
+          h = Math.max(h, top); roof = top;
+          if (q > 0 && q < 1 && this.grounded) {
+            const g = H * 1.55 * (1 - q) ** 0.55 / R;                 // stromizna w tym miejscu
+            this.tilt = Math.atan(g * (c.nx * c2 - c.nz * s2)) * 0.7; // motocykl staje prostopadle do blachy
+            if (this.soft) { const a = 5 * g / Math.sqrt(1 + g * g) * dt; const left = c.nx * c2 - c.nz * s2; this.vx += c.nx * a; this.vz += c.nz * a; this.yaw = wrapPi(this.yaw + left * a / Math.max(spd, 6)); }
+          }
+        }
+        if (this.grounded && (this.soft ? q === 0 && this.y < 0.25 : !c && this.y < 0.35)) this.hop = false;
       }
     }
-    if (h - this.y > 0.55 && !this.hop) {                  // ściana z terenu
+    if (this.wall) { const p = this.climb(nx, nz, h, dt); nx = p[0]; nz = p[1]; }
+    if (this.wall) { /* wysokość prowadzi climb */ }
+    else if (h - this.y > 0.55 && !this.hop) {                  // ściana z terenu
       const g = w.wallNormal(nx, nz, this.y, this.vx, this.vz);
       this.bounce(g[0], g[1]);
       nx = this.x; nz = this.z;
@@ -316,7 +332,7 @@ export class BikePhysics {
       const vyG = (h - this.y) / dt;
       if (h < this.y - 0.02 && vyG < this.vy - 6 * dt - 1.2 || this.hop && this.y > 0.9 && vyG < this.vy * 0.72 && this.vy > 1.5) {
         this.grounded = false; this.air = 0; this.jx = nx; this.jz = nz;
-        if (this.hop && this.vy > 0) this.vy = clamp(1.6 + speed * 0.27 + Math.max(0, lift) * 1.0, 2.4, 8.4); // im szybciej, tym dalej
+        if (this.hop && this.vy > 0) this.vy = this.soft ? clamp(Math.min(this.vy * 0.55, 1 + speed * 0.1) + Math.max(0, lift) * 0.8, 0.6, 4.2) : clamp(1.6 + speed * 0.27 + Math.max(0, lift) * 1.0, 2.4, 8.4); // im szybciej, tym dalej
       }
       else {
         const step = h - this.y;
@@ -337,9 +353,10 @@ export class BikePhysics {
       }
     }
     this.x = nx; this.z = nz;
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < 2 && !this.wall; k++) {
       const c = w.collide(this.x, this.z, 0.55, this.y, this.hop);
       if (!c) break;
+      if (this.rides(c) === 'wall') { this.mount(c); break; }
       this.x += c.nx * c.depth; this.z += c.nz * c.depth;
       this.bounce(c.nx, c.nz, c.vx || 0, c.vz || 0);
     }
@@ -356,12 +373,13 @@ export class BikePhysics {
     leanT = clamp(leanT, -0.95, 0.95) * clamp(this.speed / 5, 0, 1);
     leanT = lerp(leanT, this.steer * 0.46, this.donut);
     if (!this.grounded) leanT = this.steer * 0.35;
+    if (this.tilt) leanT = clamp(leanT * (this.wall ? 0 : 0.5) + this.tilt, -1, 1);
     // podparcie: przy dohamowaniu noga schodzi na asfalt po stronie skrętu, a motocykl opiera się na niej
     const dab = this.grounded && this.donut < 0.1 && this.slide < 0.3 && this.burn < 0.1 && (this.speed < 1.2 || this.speed < 5 && input.gas < 0.15);
     if (dab && this.foot < 0.05) this.footSide = this.steer < -0.25 || this.lean < -0.12 ? -1 : 1;
     this.foot = damp(this.foot, dab ? 1 : 0, dab ? 6 : 7, dt);
     leanT += this.footSide * 0.085 * this.foot * clamp(1 - this.speed / 3.2, 0, 1);
-    this.leanV += ((leanT - this.lean) * 52 - this.leanV * 12.5) * dt;
+    this.leanV += ((leanT - this.lean) * (this.wall ? 150 : 52) - this.leanV * (this.wall ? 21 : 12.5)) * dt;
     this.lean += this.leanV * dt;
 
     // nurkowanie widelca / unoszenie koła
@@ -376,6 +394,43 @@ export class BikePhysics {
     this.wheelF += this.speed * Math.sign(vL || 1) / 0.293 * dt;
     this.spinR = damp(this.spinR, vL * (1 + this.slide * this.throttle * 0.7) + Math.max(this.donut, this.burn) * this.throttle * 15, 20, dt) * (1 - 0.35 * this.skid);
     this.wheelR += this.spinR / S.rWheel * dt;
+  }
+
+  // Kąt natarcia: 'over' = da się wjechać na przeszkodę, 'wall' = da się przejechać kawałek po ścianie, null = zderzenie.
+  rides(c) {
+    const rx = this.vx - c.vx, rz = this.vz - c.vz, s = Math.hypot(rx, rz), vn = -(rx * c.nx + rz * c.nz);
+    if (vn < 0.3 || s < 5 || Math.hypot(this.vx, this.vz) < 4.2) return null;
+    const a = Math.asin(clamp(vn / s, 0, 1));
+    // maska, bagażnik i małe przedmioty puszczają też na wprost; bok auta do ok. 53 stopni
+    if (!c.p.solid && c.p.top <= 1.5) return (c.rim < 0.42 || (c.len < 2.6 ? vn < 24 : a < 0.92 + 0.3 * clamp((9.5 - s) / 2, 0, 1) && vn < 17)) ? 'over' : null; // zahaczenie samego rogu też puszcza
+    return c.len > 2.5 && (this.soft || this.grounded && !this.hop) && this.y < 2 && s > 8 && vn > 1 && vn < 16.5 && a < 0.68 ? 'wall' : null; // ściana do ok. 39 stopni
+  }
+  // od jakiej prędkości prostopadłej jest wypadek: na wprost 8 m/s, pod kątem poniżej 45 stopni dopiero 12
+  limit(vn, s) { return lerp(12, 8, clamp((Math.asin(clamp(vn / Math.max(s, 0.1), 0, 1)) - 0.78) / 0.5, 0, 1)); }
+
+  // Jazda po ścianie: prędkość prostopadła do muru zamienia się we wspinanie, reszta niesie motocykl wzdłuż niego.
+  mount(c) {
+    const vn = -((this.vx - c.vx) * c.nx + (this.vz - c.vz) * c.nz);
+    const base = this.hop || !this.grounded ? this.world.height(this.x, this.z, 0.3) : this.y; // z dachu auta albo w locie też można trafić na ścianę
+    this.hop = false; this.grounded = true;
+    this.wall = { nx: c.nx, nz: c.nz, base, y: this.y - base, v: clamp(1.2 + vn * 0.32, 1.5, 4.6) * clamp(1.15 - (this.y - base) * 0.6, 0.35, 1), k: 0, t: 0 };
+    this.vx += c.nx * vn; this.vz += c.nz * vn; this.sliding = false; this.kick = 0; this.thump = Math.max(this.thump, 1 + vn * 0.35);
+  }
+  climb(x, z, h, dt) {
+    const m = this.wall, c = this.world.collide(x, z, 0.8, m.base + 0.1, 0), left = m.nx * Math.cos(this.yaw) - m.nz * Math.sin(this.yaw), side = Math.sign(left) || 1;
+    const off = v => { this.wall = null; this.grounded = this.y - h < 0.06; if (!this.grounded) { this.soft = 1; this.vy = v; this.air = 0; this.jx = x; this.jz = z; } return [x, z]; };
+    if (!c || c.nx * m.nx + c.nz * m.nz < 0.8) return off(clamp(m.v, -3, 2)); // koniec ściany albo coś na drodze
+    m.nx = c.nx; m.nz = c.nz; m.t += dt;
+    const into = -this.steer * side, vn = (this.vx - c.vx) * c.nx + (this.vz - c.vz) * c.nz;
+    this.vx -= vn * c.nx; this.vz -= vn * c.nz;
+    m.v -= G * (into > 0.3 && this.speed > 9 ? 0.6 : 0.95) * dt; m.y += m.v * dt; // dociskanie do ściany przedłuża jazdę
+    if (into < -0.55 && m.t > 0.15) { this.vx += c.nx * 2.2; this.vz += c.nz * 2.2; return off(Math.min(m.v, 0.5)); } // odbicie gałką
+    if (m.y <= 0 || this.speed < 4) { this.vx += c.nx * 0.9; this.vz += c.nz * 0.9; this.y = Math.max(h, m.base + Math.max(0, m.y)); return off(m.v); }
+    m.k = damp(m.k, clamp(m.y / 0.8, 0, 1) ** 0.7, 14, dt); this.tilt = side * m.k * 0.92; this.y = Math.max(h, m.base + m.y); this.vy = m.v;
+    const f = Math.exp(-0.035 * dt); this.vx *= f; this.vz *= f; this.r *= Math.exp(-12 * dt);
+    this.yaw = wrapPi(this.yaw + wrapPi(Math.atan2(this.vx, this.vz) - this.yaw) * (1 - Math.exp(-8 * dt)));
+    const push = (lerp(0.52, 0.17, m.k) - (0.8 - c.depth)) * (1 - Math.exp(-16 * dt)); // koła dochodzą do muru, gdy motocykl się kładzie
+    return [x + c.nx * push, z + c.nz * push];
   }
 
   bounce(nx, nz, ox = 0, oz = 0) {
@@ -462,7 +517,8 @@ export class ChaseCamera {
     const nx = Math.sin(this.t * 47) + Math.sin(this.t * 31.3), ny = Math.sin(this.t * 53.1) + Math.sin(this.t * 38.7);
 
     this.pin = damp(this.pin ?? 1, this.tight ? 0 : 1, this.tight ? 14 : 3, dt); lat *= this.pin; lon *= this.pin;
-    const px = b.x + lat * cy + lon * sy, pz = b.z - lat * sy + lon * cy;
+    const wa = b.wall; this.wx = damp(this.wx || 0, wa ? wa.nx * 0.75 : 0, 7, dt); this.wz = damp(this.wz || 0, wa ? wa.nz * 0.75 : 0, 7, dt); // przy jeździe po ścianie kamera odsuwa się od muru
+    const px = b.x + lat * cy + lon * sy + this.wx, pz = b.z - lat * sy + lon * cy + this.wz;
     const height = (wide ? 1.50 : 1.62) + 0.12 * this.driftK + 0.45 * this.spin + clamp(this.hb, -0.22, 0.2) + 0.06 * this.close;
     let cx, cz, back = 1;                     // nie wchodź w ściany
     this.tight = true;
@@ -474,7 +530,7 @@ export class ChaseCamera {
     cx = px - sy * D * this.back; cz = pz - cy * D * this.back;
     const lift = clamp((0.5 - this.back) / 0.36, 0, 1) * 1.7; // przyciśnięta do ściany patrzy z góry
     const gy = world.height(cx, cz, this.y + 1.5), near = f => world.car ? world.car(cx + sy * f, cz + cy * f)?.d ?? 2 : 2, cr = Math.min(near(0), near(0.9));
-    this.over = damp(this.over || 0, Math.max(b.hop ? 1 : 0, clamp((0.9 - cr) / 0.9, 0, 1)), 16, dt); // nad autami kamera przelatuje górą
+    this.over = damp(this.over || 0, Math.max(b.hop ? (b.soft ? clamp(b.y / 0.8, 0, 1) : 1) : 0, clamp((0.9 - cr) / 0.9, 0, 1)), 16, dt); // nad autami kamera przelatuje górą
     const camY = Math.max(this.y + height, gy + 0.6, this.y + height + (gy + 1.95 - this.y - height) * this.over) + lift;
     // wzrok na plecach kierowcy; przy największych prędkościach odrobinę niżej, żeby tylne światło i jego smuga zostały w kadrze; kadr w pionie płynie za przyspieszeniem
     const ty = this.y + (wide ? 1.10 + (0.40 - (this.air = damp(this.air || 0, fly, 6, dt)) * 0.62) * clamp(b.speed / 26, 0, 1) - 0.17 * clamp((b.speed - 30) / 30, 0, 1) : 1.40) - 0.16 * Math.max(b.skid || 0, this.driftK) - clamp(this.hb, -0.22, 0.2) * 0.9 + clamp(b.pitch - 0.02, 0, 0.12) * 1.3, k = 10 / (D * this.back);

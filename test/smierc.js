@@ -3,7 +3,7 @@ await import('./zniwiarz.js'); const g = window.__game, p = g.phys, W = g.C.worl
 // stawia gracza przed przeszkodą i jedzie prosto, aż do wypadku
 window.__die = (kind, n = 0, v = 30, ride = 0) => {
   if (g.crash.on) g.crash.end(); g.hell.end(); for (const k of ['pad', 'hud']) document.getElementById(k).classList.remove('off'); g.choose(ride); g.play(); g.keys.clear(); g.reaper.reset(); __cars(false); let x, z, a;
-  if (kind === 'car') { const L0 = g.C.parked.filter(q => q[4] >= .22), q = L0[(n * 7 + 3) % L0.length]; a = q[2]; const s = Math.sin(a), c = Math.cos(a); let d = 9; x = q[0] - s * d + c * 2.6; z = q[1] - c * d - s * 2.6; a -= .29; }
+  if (kind === 'car') { const L0 = g.C.parked.filter(q => q[4] >= .22), q = L0[(n * 7 + 3) % L0.length]; a = q[2]; const s = Math.sin(a), c = Math.cos(a); x = q[0] + c * 7; z = q[1] - s * 7; a = Math.atan2(-c, s); }
   else if (kind === 'wall') { const A = g.C.node(n % 9, 2 + n % 3), B = g.C.node(n % 9 + 1, 2 + n % 3), L = Math.hypot(B[0] - A[0], B[1] - A[1]), t = [(B[0] - A[0]) / L, (B[1] - A[1]) / L]; x = A[0] + t[0] * L * .45; z = A[1] + t[1] * L * .45; a = Math.atan2(t[0], t[1]) + 1.2; }
   else if (kind === 'sea') { const q = g.C.coast[n % g.C.coast.length][1], i = 20; x = q[0]; z = q[1] - i; a = 0; }
   if (kind === 'reap') { __ride(ride, [4, 6, 5][n % 3], n % 3 ? -1 : 1, 45); return __go(14, 'crash'); }

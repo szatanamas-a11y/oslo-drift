@@ -111,6 +111,8 @@ function roundPoly(pts, rs, seg) {
   }
   return out;
 }
+const edge = p => { const a = p.pts[p.k], b = p.pts[(p.k + 1) % p.pts.length]; return Math.hypot(b[0] - a[0], b[1] - a[1]); }; // długość boku, który sdConvex uznał za najbliższy
+const rim = (p, x, z) => { const a = p.pts[p.k], b = p.pts[(p.k + 1) % p.pts.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / L; return Math.min(t, L - t); }; // jak daleko od rogu tego boku
 const sdConvex = (poly, x, z) => {
   let m = -1e9, k = 0; const P = poly.pts, N = poly.nrm;
   for (let i = 0; i < P.length; i++) { const d = (x - P[i][0]) * N[i][0] + (z - P[i][1]) * N[i][1]; if (d > m) { m = d; k = i; } }
@@ -506,10 +508,10 @@ export function buildCity() {
     gradient(x, z, y) { const p = W.patch(x, z, y); if (!p || !p.k) return [0, 0]; const v = C.opera.v; return [p.k * v[0], p.k * v[1]]; },
     wallNormal(x, z, y, vx, vz) { let nx = 0, nz = 0; for (let k = 0; k < 16; k++) { const a = k * .3927, c = Math.cos(a), s = Math.sin(a); if (W.height(x + c * .9, z + s * .9, y) - y < .55) { nx += c; nz += s; } } const l = Math.hypot(nx, nz); if (l < .1) { const m = Math.hypot(vx, vz) || 1; return [-vx / m, -vz / m]; } return [nx / l, nz / l]; },
     // najbliższe auto w zasięgu najazdu: d < 0 to wnętrze obrysu
-    car(x, z) { let best = null; const test = p => { if (p.top > 1.5 || p.solid) return; const d = sdConvex(p, x, z); if (d < 1.15 && (!best || d < best.d)) best = { d }; }; for (const p of H.at(x, z)) test(p); for (const p of W.dyn) if (Math.abs(p.cx - x) < 6 && Math.abs(p.cz - z) < 6) test(p); return best; },
+    car(x, z) { let best = null; const test = p => { if (p.top > 1.5 || p.solid) return; const d = sdConvex(p, x, z); if (d < 1.15 && (!best || d < best.d)) best = { d, nx: p.nrm[p.k][0], nz: p.nrm[p.k][1], vx: p.vx || 0, vz: p.vz || 0, len: edge(p), rim: rim(p, x, z), p }; }; for (const p of H.at(x, z)) test(p); for (const p of W.dyn) if (Math.abs(p.cx - x) < 6 && Math.abs(p.cz - z) < 6) test(p); return best; },
     collide(x, z, r, y, hop) {
       let best = null;
-      const test = (p, vx, vz) => { if (hop === 3 ? p.solid : hop && !p.solid && (hop === 2 || p.top <= 1.5)) return; /* 2: same budynki, 3: wszystko poza budynkami */ if (y > p.top - .3 || (p.bot !== undefined && y < p.bot)) return; const d = sdConvex(p, x, z); if (d < r && (!best || r - d > best.depth)) best = { nx: p.nrm[p.k][0], nz: p.nrm[p.k][1], depth: r - d, vx, vz, p }; };
+      const test = (p, vx, vz) => { if (hop === 3 ? p.solid : hop && !p.solid && (hop === 2 || p.top <= 1.5)) return; /* 2: same budynki, 3: wszystko poza budynkami */ if (y > p.top - .3 || (p.bot !== undefined && y < p.bot)) return; const d = sdConvex(p, x, z); if (d < r && (!best || r - d > best.depth)) best = { nx: p.nrm[p.k][0], nz: p.nrm[p.k][1], depth: r - d, vx, vz, len: edge(p), rim: rim(p, x, z), p }; };
       for (const p of H.at(x, z)) test(p, 0, 0);
       for (const p of W.dyn) if (Math.abs(p.cx - x) < 20 && Math.abs(p.cz - z) < 20) test(p, p.vx, p.vz);
       return best;
