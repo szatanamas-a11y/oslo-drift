@@ -16,7 +16,7 @@ float tnoise(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return textureLod(
 float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*tnoise(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=.5; } return s; }
 #define PI 3.14159265
 uniform vec3 uSunDir,uSunCol,uZen,uHor,uGlow,uGnd,uRim;
-uniform float uTime,uLamp,uWet,uCaus;
+uniform float uTime,uLamp,uWet,uCaus; uniform vec4 uPit; // krater: środek i promień
 uniform highp sampler2DShadow uShNear,uShFar;
 uniform mat4 uShNearM,uShFarM;
 uniform sampler2D uCity;       // rgb: światło latarni na ziemi, a: widoczność nieba (AO miasta)
@@ -43,6 +43,7 @@ vec3 envSpec(vec3 d,float r,float vis){
   vec3 c=mix(bld,up,k);
   return mix(uGnd,c,smoothstep(-w,w,d.y+.03));
 }
+vec3 pitLight(vec3 wp,vec3 n){ vec3 L=uPit.xyz+vec3(0.,-.7,0.)-wp; float d=dot(L,L); return vec3(1.,.27,.045)*uPit.w*(14.+3.*sin(uTime*13.)*sin(uTime*7.3))*max(.32+.68*dot(n,L*inversesqrt(d+1e-4)),0.)/(2.+d); }
 vec3 envDiff(vec3 n){
   float t=n.y*.5+.5;
   vec3 s=mix(uHor,uZen,.55)+uGlow*.10*max(dot(n,normalize(vec3(uSunDir.x,.35,uSunDir.z))),0.);
@@ -149,6 +150,7 @@ vec3 shade(Surf s,vec3 wp,vec3 gn,vec3 v,vec3 reflCol,float reflK,float kick){
   vec3 LT=uTailP-wp; float dt2=dot(LT,LT);
   col+=dif*uTailC*max(dot(s.n,LT*inversesqrt(dt2)),0.)/(.25+dt2*2.);
   #endif
+  if(uPit.w>.01) col+=dif*pitLight(wp,s.n);
   // rimlight Fresnela
   float rim=pow(1.-nv,3.2)*kick;
   col+=rim*uRim*(.25+.75*max(dot(s.n,normalize(uSunDir+vec3(0,.7,0)))*.5+.5,0.))*(.35+.65*vis);

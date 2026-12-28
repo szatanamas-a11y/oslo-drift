@@ -14,7 +14,7 @@ for (const [k, v] of Object.entries({
   uSunDir: new THREE.Vector3(0, 1, 0), uSunCol: new THREE.Color(), uZen: new THREE.Color(), uHor: new THREE.Color(), uGlow: new THREE.Color(),
   uGnd: new THREE.Color(), uRim: new THREE.Color(), uTime: 0, uLamp: 1, uWet: 1, uCaus: 1, uLit: .4, uShNear: null, uShFar: null, uShNearM: new THREE.Matrix4(), uShFarM: new THREE.Matrix4(),
   uCity: null, uCityR: new THREE.Vector4(), uHeadP: new THREE.Vector3(), uHeadD: new THREE.Vector3(0, 0, 1), uHeadC: new THREE.Color(), uTailP: new THREE.Vector3(), uTailC: new THREE.Color(),
-  uRefl: null, uReflM: new THREE.Matrix4(), uOpera: new THREE.Vector4(), uBrake: 0, uNoise: noiseTexture(), uFb: fbmTexture(), uSkyT: null, uQ: 1,
+  uRefl: null, uReflM: new THREE.Matrix4(), uOpera: new THREE.Vector4(), uBrake: 0, uPit: new THREE.Vector4(), uNoise: noiseTexture(), uFb: fbmTexture(), uSkyT: null, uQ: 1,
 })) G[k] = { value: v };
 
 // Te same kałuże, które rysuje shader, policzone na procesorze: koło wie, kiedy wjeżdża w wodę.
@@ -142,6 +142,37 @@ uniform sampler2D uRefl; uniform mat4 uReflM;
 vec3 planar(vec3 p,vec2 off,float r){ vec4 q=uReflM*vec4(p,1.); vec2 u=q.xy/q.w+off; float l=r*5.5; 
   vec3 c=textureLod(uRefl,u,l).rgb*.4; float st=.012+r*.11; c+=textureLod(uRefl,u+vec2(0.,st*.55),l+.4).rgb*.3+textureLod(uRefl,u-vec2(0.,st*.55),l+.4).rgb*.3; return c; }
 `;
+// postrzępiona krawędź krateru: ten sam wzór wycina jezdnię i układa siatkę pod nią
+const PIT_E = 'float pitE(vec2 d){ vec2 u=d/max(length(d),1e-3); return 1.+.44*(tnoise(u*1.6+uPit.xz*.37+9.)-.5)+.24*(tnoise(u*5.5+uPit.zx*.21+3.)-.5); }';
+// lej w ulicy: połamany asfalt na brzegu, skała z żyłami ognia, na dnie wrząca magma
+export function pitMaterial() {
+  return mat({ side: THREE.DoubleSide, uniforms: { uPt: { value: 0 }, uSp: { value: -1 } },
+    vertexShader: COMMON + PIT_E + `uniform float uPt,uSp; in float aF; out vec3 vW; out float vF,vY,vR; void main(){ vec2 u=vec2(cos(position.x),sin(position.x)); float g=min(uPit.w/2.5,1.),r=uPit.w*pitE(u)*position.y,y=position.z;
+      if(aF<.5){ float n=tnoise(u*4.3+vec2(y*1.9,uPit.x)),n2=tnoise(u*13.+vec2(y*4.1,3.)); if(y<-.1) r*=1.+(n-.5)*.26+(n2-.5)*.10; else y+=smoothstep(1.42,1.08,position.y)*(floor(n2*4.)/4.*.34+n*.10-.12)*step(position.y,1.3); }
+      else { vec2 p=u*r; y+=(tnoise(p*1.4+uPt*.6)-.5)*.34+(tnoise(p*3.7-uPt*.9)-.5)*.14; if(uSp>=0.) y+=exp(-uSp*2.2)*.9*sin(length(p)*5.-uSp*13.)*exp(-length(p)*.5); }
+      vF=aF; vY=y; vR=position.y; vW=vec3(uPit.x+u.x*r,uPit.y+y*(y<0.?g:g*g),uPit.z+u.y*r); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
+    fragmentShader: COMMON + OUT + `uniform float uPt,uSp; in vec3 vW; in float vF,vY,vR; void main(){ vec3 N=normalize(cross(dFdx(vW),dFdy(vW))+1e-9),V=normalize(cameraPosition-vW); if(dot(N,V)<0.) N=-N; vec2 p=vW.xz-uPit.xz; vec3 c;
+      if(vF>.5){ float w=fbm(p*1.5-uPt*.16),f=fbm(p*1.15+vec2(uPt*.13,-uPt*.09)+w*1.7),cr=smoothstep(.40,.60,f); c=mix(vec3(9.,2.5,.32),vec3(1.5,.16,.012),cr); c+=vec3(9.,4.2,.9)*smoothstep(.05,0.,abs(f-.41)); c*=1.+1.4*exp(-max(uSp,0.)*3.)*step(0.,uSp); }
+      else { float a=atan(p.y,p.x),dp=clamp(-vY/3.6,0.,1.); vec2 q=vec2(cos(a)*3.+sin(a)*2.,vY*1.5+sin(a)*3.); float n=fbm(q*2.3),ly=smoothstep(-.10,-.16,vY); vec3 alb=mix(vec3(.050,.050,.053),mix(vec3(.105,.078,.058),vec3(.05,.032,.026),dp),ly)*(.55+.9*n);
+        c=alb*(envDiff(N)*mix(1.,.12,smoothstep(0.,.25,dp))+uSunCol*max(dot(N,uSunDir),0.)*.25*(1.-ly)); c+=alb*vec3(1.,.27,.045)*(2.+30.*dp*dp)*max(.35+.65*-N.y+.4*dp,0.)*(.85+.15*sin(uTime*11.));
+        float v=abs(fbm(q*1.25+n*.6)-.47); c+=vec3(7.,1.5,.16)*smoothstep(.030+.03*dp,0.,v)*ly*(.25+.9*dp)*(.75+.25*sin(uTime*4.+a*5.)); c+=vec3(3.4,.62,.06)*pow(dp,5.); }
+      oCol=vec4(min(c,vec3(30.)),1.); }` });
+}
+const FIRE = { side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
+export function flameMaterial() { // języki ognia wzdłuż ścian leja
+  return mat({ ...FIRE, uniforms: { uPt: { value: 0 } },
+    vertexShader: COMMON + PIT_E + `uniform float uPt; in vec4 iS; out vec2 vU; out float vK,vA; void main(){ float a=iS.x*6.2832,g=min(uPit.w/2.5,1.); vec2 u=vec2(cos(a),sin(a)); float r=uPit.w*pitE(u)*mix(.45,.90,sqrt(iS.y)),h=mix(1.1,2.5,iS.z)*(.8+.3*sin(uPt*6.+iS.w*30.)); vec3 b=vec3(uPit.x+u.x*r,uPit.y+mix(-3.3,-1.3,iS.y*iS.y)*g,uPit.z+u.y*r),R=normalize(vec3(viewMatrix[0][0],0.,viewMatrix[2][0]));
+      vU=position.xy; vK=iS.w; vA=g*g; vec3 w=b+R*position.x*(.42+.3*iS.w)*g+vec3(0.,(position.y*.5+.5)*h*g,0.); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
+    fragmentShader: COMMON + OUT + `uniform float uPt; in vec2 vU; in float vK,vA; void main(){ float y=vU.y*.5+.5; vec2 q=vec2(vU.x*1.1+vK*17.,y*1.6-uPt*(1.9+vK)); float n=fbm(q*1.5),x=vU.x+(n-.5)*1.3*y; float d=1.-smoothstep(0.,(1.-y)*.85+.02,abs(x)+(n-.42)*.9*(.3+y)); d*=smoothstep(0.,.22,y)*smoothstep(1.,.55,y); if(d<.01) discard; oCol=vec4(mix(vec3(2.4,.30,.02),vec3(5.5,2.3,.42),d*d*(1.-y))*d*vA*.34,1.); }` });
+}
+export function emberMaterial() { // iskry unoszące się z dna, a po wpadnięciu ciała rozbryzg magmy
+  return mat({ ...FIRE, uniforms: { uPt: { value: 0 }, uSp: { value: -1 } },
+    vertexShader: COMMON + `uniform float uPt,uSp; in vec4 iS; out vec2 vU; out float vA; void main(){ float g=min(uPit.w/2.5,1.),a=iS.x*6.2832; vec3 c; float s; vec3 v;
+      if(iS.w<.62){ float k=.22+.35*iS.y,t=fract(iS.z+uPt*k); float r=uPit.w*(.75*sqrt(iS.y)+.45*t*t); a+=t*2.2*(iS.z-.3); c=vec3(cos(a)*r,mix(-3.2,4.6,t)*g,sin(a)*r)+vec3(sin(uPt*3.+iS.y*40.),0.,cos(uPt*2.6+iS.z*40.))*.14*t; v=vec3(.1*sin(uPt*2.+a),1.,0.); s=(.008+.020*iS.z*iS.z); vA=sin(3.1416*t)*g; }
+      else { float t=max(uSp,0.),z=.35+iS.y*2.1; vec3 v0=vec3(cos(a)*z,6.2+5.*iS.z,sin(a)*z); c=vec3(cos(a),0.,sin(a))*.5*iS.y+v0*t+vec3(0.,-3.5-4.9*t*t,0.); v=v0+vec3(0.,-9.8*t,0.); s=.035+.075*iS.y*iS.z; vA=step(0.,uSp)*step(-3.7,c.y)*smoothstep(2.,1.1,t)*1.6; if(vA<=0.) c.y=-60.; }
+      vec3 w=uPit.xyz+c; vec4 p=viewMatrix*vec4(w,1.); vec2 d=(viewMatrix*vec4(v,0.)).xy; d/=max(length(d),1e-3); float st=iS.w<.62?2.4:1.7; p.xy+=(d*position.y*st+vec2(-d.y,d.x)*position.x)*s; vU=position.xy; gl_Position=projectionMatrix*p; }`,
+    fragmentShader: OUT + `in vec2 vU; in float vA; void main(){ float d=max(1.-dot(vU,vU),0.); if(d*vA<.01) discard; oCol=vec4(mix(vec3(6.,1.1,.08),vec3(12.,6.5,1.8),d*d)*d*vA,1.); }` });
+}
 export function surfaceMaterial(T) {
   const u = {}; for (const [k, n] of [['a', 'asphalt'], ['p', 'paving'], ['c', 'cobble']]) { u[k + 'A'] = { value: T[n].a }; u[k + 'B'] = { value: T[n].b }; }
   return mat({
@@ -150,6 +181,9 @@ export function surfaceMaterial(T) {
       void main(){ vec4 w=wpos(); vW=w.xyz; vN=wnrm(normal); vT=aTyp; vC=aCol; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: COMMON + REFL + OUT + `
       in vec3 vW,vN,vC; flat in float vT; uniform sampler2D aA,aB,pA,pB,cA,cB;
+      #ifdef HOLE
+      ${PIT_E}
+      #endif
       float lb; float fb(vec2 p,float k){ return textureLod(uFb,p/32.,max(lb+k,0.)).r; } // k = log2 skali wzoru
       void main(){
         vec3 N=normalize(vN),V=normalize(cameraPosition-vW); int t=int(vT+.5); float dist=length(cameraPosition-vW);
@@ -187,6 +221,9 @@ export function surfaceMaterial(T) {
         vec3 rf=vec3(0.); if(k>0.) rf=min(planar(vW,tn.xy*vec2(.09,.16)*mix(1.,.35,pud),max(s.rough-.03,0.)*mix(1.,.6,pud)),vec3(14.));
         vec3 c=shade(s,vW,N,V,rf,k,0.);
         c=waterFx(c,s.alb,vW,N,1.);
+        #ifdef HOLE
+        if(uPit.w>.01&&abs(vW.y-uPit.y)<.6){ vec2 pd=vW.xz-uPit.xz; float pq=length(pd)/(uPit.w*pitE(pd)); if(pq<1.) discard; float n1=abs(fbm(vW.xz*.55+fbm(vW.xz*1.3)*.9)-.47),n2=abs(fbm(vW.xz*1.25+7.)-.47),near=smoothstep(3.1,1.,pq); c*=mix(.42,1.,smoothstep(1.,1.8,pq)); float ck=smoothstep(.034*near,0.,n1)+.6*smoothstep(.02*near,0.,n2)*smoothstep(2.2,1.,pq); c+=vec3(5.2,1.05,.13)*ck*near*(.7+.3*sin(uTime*5.+vW.x*3.+vW.z*2.)); }
+        #endif
         oCol=vec4(min(c,vec3(30.)),1.);
       }`,
   });
@@ -546,13 +583,13 @@ export function ghostMaterial(body = 0, behind = false) {
 }
 export function skidMaterial() {
   return mat({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: 'in float aA; in float aS; out float vA,vS; out vec2 vP; void main(){ vA=aA; vS=aS; vP=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: NOISE + OUT + 'in float vA,vS; in vec2 vP; void main(){ float t=.7+.5*vnoise(vP*22.); oCol=vec4(vec3(.004),clamp(vA*t*smoothstep(1.,.65,abs(vS)),0.,.82)); }' });
+    fragmentShader: NOISE + OUT + 'uniform vec4 uPit; in float vA,vS; in vec2 vP; void main(){ if(distance(vP,uPit.xz)<uPit.w*1.15) discard; float t=.7+.5*vnoise(vP*22.); oCol=vec4(vec3(.004),clamp(vA*t*smoothstep(1.,.65,abs(vS)),0.,.82)); }' });
 }
 export function puffMaterial() {
   return mat({ transparent: true, depthWrite: false,
     vertexShader: `in vec4 iP; in vec4 iQ; out vec2 vU; out float vA,vK; out vec3 vW; void main(){ vec3 R=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),U=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); float c=cos(iQ.y),s=sin(iQ.y); vec2 p=mat2(c,s,-s,c)*position.xy; vW=iP.xyz+(R*p.x+U*p.y)*iP.w; vU=position.xy; vA=iQ.x; vK=iQ.z; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
     fragmentShader: COMMON + OUT + `in vec2 vU; in float vA,vK; in vec3 vW; void main(){ float r=length(vU); float n=fbm(vU*1.9+vK*37.); float a=smoothstep(1.,.1,r+(n-.5)*.9)*vA; if(a<.004) discard; vec4 cm=cityMap(vW,vec3(0.)); vec3 V=normalize(cameraPosition-vW); float ph=.35+1.4*pow(max(dot(-V,uSunDir),0.),4.);
-      vec3 L=vW-uHeadP; vec3 c=envDiff(vec3(0,1,0))*cm.a*.75+cm.rgb*uLamp*.4+uSunCol*.16*ph*sunShadow(vW,vec3(0,1,0))+uTailC*.3/(.4+dot(vW-uTailP,vW-uTailP)); oCol=vec4(c*(.75+.4*n),a); }` });
+      vec3 L=vW-uHeadP; vec3 c=(uPit.w>.01?pitLight(vW,vec3(0.,-.4,0.))*.55:vec3(0.))+envDiff(vec3(0,1,0))*cm.a*.75+cm.rgb*uLamp*.4+uSunCol*.16*ph*sunShadow(vW,vec3(0,1,0))+uTailC*.3/(.4+dot(vW-uTailP,vW-uTailP)); oCol=vec4(c*(.75+.4*n),a); }` });
 }
 
 // smuga za tylnym światłem: wstęga zwrócona do kamery, gorący rdzeń i miękka czerwona poświata
@@ -599,6 +636,6 @@ export const crowdDepth = () => mat({ side: THREE.DoubleSide, uniforms: { uWetK:
 export function decalMaterial(tex) {
   return mat({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, uniforms: { tD: { value: tex } },
     vertexShader: `in vec2 aK; out vec3 vW,vN; out vec2 vUv; flat out vec2 vK; void main(){ vW=position; vN=normal; vUv=uv; vK=aK; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
-    fragmentShader: COMMON + OUT + `in vec3 vW,vN; in vec2 vUv; flat in vec2 vK; uniform sampler2D tD; void main(){ vec4 t=texture(tD,vUv); float d=length(cameraPosition-vW),a=t.a*vK.x*smoothstep(110.,70.,d); if(a<.01) discard; vec3 V=normalize(cameraPosition-vW),N=normalize(vN);
+    fragmentShader: COMMON + OUT + `in vec3 vW,vN; in vec2 vUv; flat in vec2 vK; uniform sampler2D tD; void main(){ vec4 t=texture(tD,vUv); if(abs(vW.y-uPit.y)<.6&&distance(vW.xz,uPit.xz)<uPit.w*1.15) discard; float d=length(cameraPosition-vW),a=t.a*vK.x*smoothstep(110.,70.,d); if(a<.01) discard; vec3 V=normalize(cameraPosition-vW),N=normalize(vN);
       Surf s; s.alb=t.rgb/max(t.a,.02); s.alb*=s.alb; s.n=N; s.emi=vec3(0.); s.rough=mix(.85,.35,uWet*step(.5,N.y)); s.metal=0.; s.ao=1.; s.spec=vK.y; oCol=vec4(shade(s,vW,N,V,vec3(0.),0.,0.),a); }` });
 }

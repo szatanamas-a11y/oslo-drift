@@ -3,17 +3,18 @@
 import * as THREE from 'three';
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, M4 = THREE.Matrix4, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ONE = new V3(1, 1, 1);
 // układ brył: 0 miednica, 1 klatka, 2 głowa, potem dla każdej strony: ramię, przedramię, udo, łydka, stopa
-const STATIC = 0, BODY = 1, BIKE = 2, FREE = 3; // BODY nie zderza się z motocyklem, dopóki z niego nie spadnie (FREE)
+const STATIC = 0, BODY = 1, BIKE = 2, FREE = 3, HELL = 4; // HELL przechodzi przez wszystko, także przez ulicę
+// BODY nie zderza się z motocyklem, dopóki z niego nie spadnie (FREE)
 export const CRASH_V = 8; // m/s prostopadle do przeszkody: ok. 29 km/h
 
 export class Crash {
   constructor(W, C) { this.W = W; this.C = C; this.on = false; this.J = null; this.pos = new V3(); this.hits = []; }
   async load() {
     if (this.J || this.wait) return; this.wait = true;
-    try { const J = await (await import('./jolt.js')).default(), F = new J.ObjectLayerPairFilterTable(4);
+    try { const J = await (await import('./jolt.js')).default(), F = new J.ObjectLayerPairFilterTable(5);
       for (const [a, b] of [[STATIC, BODY], [STATIC, BIKE], [STATIC, FREE], [BODY, BODY], [FREE, FREE], [FREE, BIKE]]) F.EnableCollision(a, b);
-      const bp = new J.BroadPhaseLayerInterfaceTable(4, 2), l0 = new J.BroadPhaseLayer(0), l1 = new J.BroadPhaseLayer(1); bp.MapObjectToBroadPhaseLayer(STATIC, l0); for (const k of [BODY, BIKE, FREE]) bp.MapObjectToBroadPhaseLayer(k, l1); J.destroy(l0); J.destroy(l1);
-      const s = new J.JoltSettings(); s.mObjectLayerPairFilter = F; s.mBroadPhaseLayerInterface = bp; s.mObjectVsBroadPhaseLayerFilter = new J.ObjectVsBroadPhaseLayerFilterTable(bp, 2, F, 4); s.mMaxBodies = 512; s.mMaxBodyPairs = 2048; s.mMaxContactConstraints = 1024; s.mMaxWorkerThreads = 0;
+      const bp = new J.BroadPhaseLayerInterfaceTable(5, 2), l0 = new J.BroadPhaseLayer(0), l1 = new J.BroadPhaseLayer(1); bp.MapObjectToBroadPhaseLayer(STATIC, l0); for (const k of [BODY, BIKE, FREE, HELL]) bp.MapObjectToBroadPhaseLayer(k, l1); J.destroy(l0); J.destroy(l1);
+      const s = new J.JoltSettings(); s.mObjectLayerPairFilter = F; s.mBroadPhaseLayerInterface = bp; s.mObjectVsBroadPhaseLayerFilter = new J.ObjectVsBroadPhaseLayerFilterTable(bp, 2, F, 5); s.mMaxBodies = 512; s.mMaxBodyPairs = 2048; s.mMaxContactConstraints = 1024; s.mMaxWorkerThreads = 0;
       this.ji = new J.JoltInterface(s); J.destroy(s); this.ps = this.ji.GetPhysicsSystem(); this.bi = this.ps.GetBodyInterface(); this.J = J;
     } catch (e) { this.err = String(e); } // bez Jolta zostaje zwykłe odbicie
   }
@@ -83,11 +84,11 @@ export class Crash {
       this.fling = hit.tall ? { n, k: clamp(rel * .30, 2.6, 8), up: clamp(2.4 + rel * .07, 2.8, 4.6) } : null;
       this.ps.OptimizeBroadPhase();
     } catch (e) { this.err = String(e); this.clean(); return false; }
-    this.free(); this.on = true; this.done = false; this.T = this.real = this.rest = this.land = 0; this.apart = false; this.vel = v => v; this.last = [this.lin(this.B[1]), this.lin(this.bb), this.lin(this.B[0])]; rag.begin(phys); this.wheel = phys.speed / .31; this.read(); this.shot = null; return true;
+    this.free(); this.on = true; this.done = false; this.T = this.real = this.rest = this.land = 0; this.apart = this.held = this.fell = false; this.vel = v => v; this.last = [this.lin(this.B[1]), this.lin(this.bb), this.lin(this.B[0])]; rag.begin(phys); this.wheel = phys.speed / .31; this.read(); this.shot = null; return true;
   }
   lin(b) { const v = b.GetLinearVelocity(); return new V3(v.GetX(), v.GetY(), v.GetZ()); }
   mat(b, m) { const p = b.GetPosition(), x = p.GetX(), y = p.GetY(), z = p.GetZ(), r = b.GetRotation(); return m.compose(this.pv.set(x, y, z), this.qv.set(r.GetX(), r.GetY(), r.GetZ(), r.GetW()), ONE); }
-  pv = new V3(); qv = new Q4(); ms = Array.from({ length: 13 }, () => new M4()); bm = new M4();
+  eye = new V3(); pv = new V3(); qv = new Q4(); ms = Array.from({ length: 13 }, () => new M4()); bm = new M4();
   // jadące auta i tramwaje: bryły prowadzone po torze ruchu
   traffic(dt) {
     const J = this.J; for (const p of this.W.dyn) { if (Math.abs(p.cx - this.base.x) > 42 || Math.abs(p.cz - this.base.z) > 42) continue; let c = this.cars.get(p); const yaw = Math.atan2(p.pts[1][0] - p.pts[0][0], p.pts[1][1] - p.pts[0][1]);
@@ -95,17 +96,22 @@ export class Crash {
       else if (dt > 0) { const at = new J.RVec3(p.cx, 0, p.cz), h = (yaw - c.yaw) / 2, r = new J.Quat(0, Math.sin(h), 0, Math.cos(h)); this.bi.MoveKinematic(c.b.GetID(), at, r, dt); J.destroy(at); J.destroy(r); } }
   }
   top(p) { return p.top > 1.5 ? p.top : p.van ? 1.84 : 1.36; }
+  // żniwiarz trzyma ciało za klatkę piersiową: ona idzie za kosą, reszta zwisa na stawach
+  grab() { if (this.held) return; const J = this.J; this.held = true; this.fling = null; for (const b of this.B) this.bi.SetObjectLayer(b.GetID(), HELL); this.bi.SetMotionType(this.B[1].GetID(), J.EMotionType_Kinematic, J.EActivation_Activate); }
+  drag(p, q, dt) { if (!this.held || dt <= 0) return; const J = this.J, a = new J.RVec3(p.x, p.y, p.z), r = new J.Quat(q.x, q.y, q.z, q.w); this.bi.MoveKinematic(this.B[1].GetID(), a, r, dt); J.destroy(a); J.destroy(r); }
+  // wrak, pod którym otworzyła się dziura, też w nią wpada
+  swallow(h, r) { if (this.fell || Math.hypot(this.bm.elements[12] - h.x, this.bm.elements[14] - h.z) > r * .9 || this.bm.elements[13] > h.y + 1.3) return; this.fell = true; this.bi.SetObjectLayer(this.bb.GetID(), HELL); this.bi.ActivateBody(this.bb.GetID()); }
   // ile zwolnić czas: uderzenie prawie stoi, lot w zwolnionym tempie, po upadku czas wraca
-  pace(real) { this.real += real; const t = this.real, fly = t < .45 ? .13 : .13 + .17 * clamp((t - .45) / .6, 0, 1); return this.land ? .30 + .45 * clamp((this.T - this.land) / .5, 0, 1) : fly; }
+  pace(real) { this.real += real; const t = this.real, fly = t < .45 ? .13 : .13 + .17 * clamp((t - .45) / .6, 0, 1); if (this.hell) return this.hell.pace(real, fly); return this.land ? .30 + .45 * clamp((this.T - this.land) / .5, 0, 1) : fly; }
   step(dt) {
     if (!this.on || dt <= 0) return; this.traffic(dt); this.T += dt; const n = Math.max(1, Math.ceil(dt * 100)); this.ji.Step(dt, n); this.read(); this.hits.length = 0;
     // uderzenia do dźwięku, wibracji i kurzu
-    [this.B[1], this.bb, this.B[0]].forEach((b, i) => { const v = this.lin(b), d = v.distanceTo(this.last[i]) - 9.8 * dt; if (d > 1.6) { const p = b.GetPosition(); this.hits.push({ k: d, bike: i === 1, x: p.GetX(), y: p.GetY(), z: p.GetZ() }); } this.last[i] = v; });
+    [this.B[1], this.bb, this.B[0]].forEach((b, i) => { const v = this.lin(b), d = v.distanceTo(this.last[i]) - 9.8 * dt; if (d > 1.6 && (i === 1 ? !this.fell : !this.held)) { const p = b.GetPosition(); this.hits.push({ k: d, bike: i === 1, x: p.GetX(), y: p.GetY(), z: p.GetZ() }); } this.last[i] = v; });
     // odbicie od ściany: całe ciało odskakuje razem, zamiast rozpłynąć się po niej
     if (this.fling && this.hits.some(h => !h.bike)) { const f = this.fling, J = this.J; this.fling = null; for (const b of this.B) { const v = this.lin(b), s = v.dot(f.n), w = new J.Vec3(v.x + f.n.x * (f.k - s) * .8, Math.max(v.y, f.up) * .8 + v.y * .2, v.z + f.n.z * (f.k - s) * .8); this.bi.SetLinearVelocity(b.GetID(), w); J.destroy(w); } this.last = [this.lin(this.B[1]), this.lin(this.bb), this.lin(this.B[0])]; }
     if (!this.land && this.T > .25 && this.pos.y < this.W.height(this.pos.x, this.pos.z, 0) + .55) this.land = this.T;
-    if (!this.apart && this.T > .12) { const p = this.bb.GetPosition(); if (Math.hypot(p.GetX() - this.pos.x, p.GetY() + .5 - this.pos.y, p.GetZ() - this.pos.z) > 1.35) { this.apart = true; for (const b of this.B) this.bi.SetObjectLayer(b.GetID(), FREE); } }
-    const v = this.last[2].length(); this.rest = v < .5 && this.land ? this.rest + dt : 0; this.wet = this.pos.y < -1; if (this.rest > .35 || this.T > 4 || this.wet) this.done = true;
+    if (!this.apart && !this.held && this.T > .12) { const p = this.bb.GetPosition(); if (Math.hypot(p.GetX() - this.pos.x, p.GetY() + .5 - this.pos.y, p.GetZ() - this.pos.z) > 1.35) { this.apart = true; for (const b of this.B) this.bi.SetObjectLayer(b.GetID(), FREE); } }
+    const v = this.last[2].length(); if (this.hell) return; this.rest = v < .5 && this.land ? this.rest + dt : 0; this.wet = this.pos.y < -1; if (this.rest > .35 || this.T > 4 || this.wet) this.done = true;
   }
   read() { this.B.forEach((b, i) => this.mat(b, this.ms[i])); this.pos.setFromMatrixPosition(this.ms[0]); this.mat(this.bb, this.bm); }
   // ustaw modele według brył
@@ -113,12 +119,14 @@ export class Crash {
     const R = this.bike.root; this.bm.clone().multiply(this.rootRel).decompose(R.position, R.quaternion, this.pv); this.wheel *= Math.exp(-dt * .8); for (const w of this.bike.wheels) w.rotation.x += this.wheel * dt; R.updateMatrixWorld(true);
     this.rag.set(this.ms, this.last[1 - 1].length(), dt, t);
   }
+  // czy między kamerą a kraterem stoi drzewo (korona ok. 2 m)
+  leafy(x0, z0, x1, z1) { const dx = x1 - x0, dz = z1 - z0, l = dx * dx + dz * dz || 1; for (const t of this.C.trees) { const px = t[0] - x0, pz = t[1] - z0; if (Math.abs(px) > 16 || Math.abs(pz) > 16) continue; const u = clamp((px * dx + pz * dz) / l, .25, 1.15); if (Math.hypot(px - dx * u, pz - dz * u) < 2.3) return true; } return false; }
   // kamera zostaje z tyłu i z boku, patrzy na lecącą postać
   camera(real, ch) {
-    const P = this.pos, W = this.W; if (!this.shot) { const c = ch.pos, l = ch.look, d = new V3(l[0] - c[0], l[1] - c[1], l[2] - c[2]).normalize(), dist = Math.hypot(P.x - c[0], P.z - c[2]); this.shot = { c: new V3(...c), l: new V3(...c).addScaledVector(d, dist), roll: ch.roll, fov: ch.fov, a: Math.atan2(c[0] - P.x, c[2] - P.z), s: Math.random() < .5 ? -1 : 1, o: 0 }; }
-    const S = this.shot, k = 1 - Math.exp(-real * 5), D = 3.3; S.t = (S.t || 0) + real; S.o = S.s * (.95 * (1 - Math.exp(-S.t * .9)) + .06 * S.t); let best = null, bs = -1e9;
-    for (const da of [0, .5, -.5, 1, -1, 1.6, -1.6, 2.4, -2.4, 3.1]) { const a = S.a + S.o + da; let f = 1; while (f > .3 && [1, .7, .4].some(g => W.solid(P.x + Math.sin(a) * D * f * g, P.z + Math.cos(a) * D * f * g, .35, P.y + .9))) f -= .15; const sc = f * 3 - Math.abs(da) * .5; if (sc > bs) { bs = sc; best = [a, f]; } }
-    const [a, f] = best, y = Math.max(P.y + .55, W.height(P.x + Math.sin(a) * D * f, P.z + Math.cos(a) * D * f, P.y + 1) + .7, .8) + (1 - f) * 1.2; S.c.lerp(this.pv.set(P.x + Math.sin(a) * D * f, y, P.z + Math.cos(a) * D * f), 1 - Math.exp(-real * 2.6)); S.l.lerp(this.pv.set(P.x, P.y + .1, P.z), k * 1.2 > 1 ? 1 : k * 1.2); S.roll *= Math.exp(-real * 3); S.fov += (56 - S.fov) * (1 - Math.exp(-real * 2.5)); ch.shake = Math.max(0, ch.shake - real * 1.8); const q = ch.shake ** 2 * .10, t = this.real;
+    const P0 = this.pos, W = this.W; if (!this.shot) { const P = P0, c = ch.pos, l = ch.look, d = new V3(l[0] - c[0], l[1] - c[1], l[2] - c[2]).normalize(), dist = Math.hypot(P.x - c[0], P.z - c[2]); this.shot = { c: new V3(...c), l: new V3(...c).addScaledVector(d, dist), roll: ch.roll, fov: ch.fov, a: Math.atan2(c[0] - P.x, c[2] - P.z), s: Math.random() < .5 ? -1 : 1, o: 0 }; }
+    const S = this.shot, k = 1 - Math.exp(-real * 5), hk = this.hell ? this.hell.view() : 0; S.h = (S.h || 0) + (hk - (S.h || 0)) * (1 - Math.exp(-real * 2.2)); const D = 3.3 + (2.4 + (hk ? clamp((Math.hypot(P0.x - this.hell.h.x, P0.z - this.hell.h.z) - 6) * .45, 0, 6) : 0)) * S.h, P = hk ? this.eye.copy(P0).lerp(this.hell.h, .5 * S.h).setY(Math.max(P0.y * (1 - .35 * S.h), this.hell.h.y - .8)) : P0; S.t = (S.t || 0) + real; S.o = S.s * (.95 * (1 - Math.exp(-S.t * .9)) + .06 * S.t); let best = null, bs = -1e9;
+    for (const da of [0, .5, -.5, 1, -1, 1.6, -1.6, 2.4, -2.4, 3.1]) { const a = S.a + S.o + da; let f = 1; while (f > .3 && [1, .7, .4].some(g => W.solid(P.x + Math.sin(a) * D * f * g, P.z + Math.cos(a) * D * f * g, .35, P.y + .9))) f -= .15; const sc = f * 3 - Math.abs(da) * .5 - (hk && this.leafy(P.x, P.z, P.x + Math.sin(a) * D * f, P.z + Math.cos(a) * D * f) ? 1.7 : 0); if (sc > bs) { bs = sc; best = [a, f]; } }
+    const [a, f] = best, y = Math.max(P.y + .55, W.height(P.x + Math.sin(a) * D * f, P.z + Math.cos(a) * D * f, P.y + 1) + .7, .8) + (1 - f) * 1.2 + S.h * 2.3; S.c.lerp(this.pv.set(P.x + Math.sin(a) * D * f, y, P.z + Math.cos(a) * D * f), 1 - Math.exp(-real * 2.6)); S.l.lerp(this.pv.set(P.x, P.y + .1, P.z), k * 1.2 > 1 ? 1 : k * 1.2); S.roll *= Math.exp(-real * 3); S.fov += (56 + 9 * S.h - S.fov) * (1 - Math.exp(-real * 2.5)); ch.shake = Math.max(0, ch.shake - real * 1.8); const q = ch.shake ** 2 * .10, t = this.real;
     ch.pos = [S.c.x + Math.sin(t * 61) * q, S.c.y + Math.sin(t * 53) * q, S.c.z + Math.sin(t * 47) * q]; ch.look = [S.l.x, S.l.y, S.l.z]; ch.roll = S.roll; ch.fov = S.fov; ch.dist = S.c.distanceTo(S.l); ch.yaw = Math.atan2(S.l.x - S.c.x, S.l.z - S.c.z);
   }
   free() { for (const o of this.tmp.reverse()) this.J.destroy(o); this.tmp = []; }
