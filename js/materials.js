@@ -332,7 +332,7 @@ in vec3 aCol; in vec4 aMat; in float aAO; out vec3 vW,vN,vC,vL; out float vA; fl
           if(int(aMat.w+.5)==4) vC=instanceColor;
         #endif
         gl_Position=projectionMatrix*viewMatrix*w; }`,
-    fragmentShader: COMMON + OUT + `in vec3 vW,vN,vC,vL; in float vA; flat in vec4 vM; in vec2 vUv; uniform float uBrake; uniform float uKick; uniform sampler2D tLogo; uniform float uFit;
+    fragmentShader: COMMON + OUT + `in vec3 vW,vN,vC,vL; in float vA; flat in vec4 vM; in vec2 vUv; uniform float uBrake; uniform float uKick; uniform float uPh; uniform sampler2D tLogo; uniform float uFit;
       #ifdef PHOTO
       in float vH; // kucyk
       in vec4 vT,vTm; uniform sampler2D tPh;
@@ -350,7 +350,11 @@ in vec3 aCol; in vec4 aMat; in float aAO; out vec3 vW,vN,vC,vL; out float vA; fl
         return h*.0030; }
       #endif
 
-      void main(){ vec3 N=normalize(vN),V=normalize(cameraPosition-vW); if(!gl_FrontFacing) N=-N; int k=int(vM.w+.5); if(k==11){ oCol=vec4(vec3(.0005),1.); return; } // 11: wnętrze kaptura żniwiarza, czysta czerń
+      void main(){ vec3 N=normalize(vN),V=normalize(cameraPosition-vW); if(!gl_FrontFacing) N=-N; int k=int(vM.w+.5); 
+      #ifdef GHOST
+        float gE=0.; if(uPh>.001){ float gn=tnoise(vL.xy*8.+vL.z*6.)*.62+tnoise(vL.yz*27.+vL.x*19.)*.38,gt=uPh*1.12-.06; if(gn<gt) discard; gE=smoothstep(.11,0.,gn-gt)*min(1.,uPh*6.); }
+      #endif
+        if(k==11){ oCol=vec4(vec3(.0005),1.); return; } // 11: wnętrze kaptura żniwiarza, czysta czerń
         Surf s; s.alb=vC; s.metal=vM.x; s.rough=vM.y; s.emi=vC*vM.z; s.ao=vA; s.spec=1.; vec3 gn=N; float kick=uKick;
         float dist=length(cameraPosition-vW); float near=smoothstep(16.,5.,dist);
         if(k==1){ // klocki bieżnika Pirelli Scorpion Rally: normalna z pochodnych wysokości
@@ -520,13 +524,25 @@ in vec3 aCol; in vec4 aMat; in float aAO; out vec3 vW,vN,vC,vL; out float vA; fl
         #else
         if(k==0||k==3||k==4) gCoat=s.metal<.6?smoothstep(.42,.24,s.rough):0.; else if(k==2) gSheen=.8; // karoserie i owiewki pod bezbarwnym lakierem, tkaniny z meszkiem
         #endif
-        s.n=N; vec3 c=shade(s,vW,gn,V,vec3(0.),0.,kick); oCol=vec4(min(c,vec3(45.)),1.); }`,
-    uniforms: { uKick: { value: 1 }, tLogo: { value: defines.RIDER ? suitLogo() : null }, uFit: { value: 0 }, ...(defines.SKIN ? { uB: { value: Array.from({ length: defines.NB || 10 }, () => new THREE.Matrix4()) } } : {}), ...(defines.PHOTO ? { tPh: { value: photoTex() }, uWind: { value: new THREE.Vector4() } } : {}) },
+        s.n=N; vec3 c=shade(s,vW,gn,V,vec3(0.),0.,kick); oCol=vec4(min(c,vec3(45.)),1.);
+        #ifdef GHOST
+        oCol.rgb+=vec3(.55,.80,.95)*gE*(.05+.6*envDiff(vec3(0.,1.,0.)));
+        #endif
+      }`,
+    uniforms: { uPh: { value: 0 }, uKick: { value: 1 }, tLogo: { value: defines.RIDER ? suitLogo() : null }, uFit: { value: 0 }, ...(defines.SKIN ? { uB: { value: Array.from({ length: defines.NB || 10 }, () => new THREE.Matrix4()) } } : {}), ...(defines.PHOTO ? { tPh: { value: photoTex() }, uWind: { value: new THREE.Vector4() } } : {}) },
   });
 }
 // faktura czerwonej postaci (atlas z tools/build5.py)
 let ph5 = null; function photoTex() {
   if (ph5) return ph5; const t = ph5 = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; const i = new Image(); i.onload = () => { t.image = i; t.needsUpdate = true; }; i.src = RD5.img; return t;
+}
+// duch żniwiarza (jak Bliźniacy w Matriksie): blada, przejrzysta powłoka z rozmazanym ogonem; body: ciało (alfa podstawowa), behind: tylko to, co zasłania auto
+export function ghostMaterial(body = 0, behind = false) {
+  return mat({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, depthFunc: behind ? THREE.GreaterDepth : THREE.LessEqualDepth, uniforms: { uBody: { value: body }, uA: { value: 0 }, uSm: { value: 0 }, uOff: { value: 0 }, uBack: { value: new THREE.Vector3(0, 0, -1) } },
+    vertexShader: NOISE + `uniform vec3 uBack; uniform float uSm,uOff,uTime; out vec3 vW,vN,vL; out float vT; void main(){ vec4 w=modelMatrix*vec4(position,1.); vec3 n=normalize(mat3(modelMatrix)*normal); float f=max(dot(n,uBack),0.),s=vnoise(vec2(w.y*9.+position.x*5.,position.x*11.+uTime*3.)); float d=f*(.15+1.7*s*s);
+      vT=d; w.xyz+=uBack*(uOff+uSm*d)+vec3(0.,1.,0.)*uSm*d*.10; float q=(uOff+uSm*d); w.xyz+=cross(uBack,vec3(0.,1.,0.))*sin(w.y*9.-uTime*17.+q*5.)*(.010+.06*q); vW=w.xyz; vN=n; vL=position; gl_Position=projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: COMMON + OUT + `uniform float uA,uBody; in vec3 vW,vN,vL; in float vT; void main(){ vec3 V=normalize(cameraPosition-vW),N=normalize(vN); float fr=pow(1.-min(abs(dot(N,V)),1.),1.7),m=fbm(vL.xy*5.+vec2(vL.z*4.,uTime*1.7)); float a=uA*mix((.02+.40*fr)*(.3+1.2*m),(.34+.62*fr)*(.62+.75*m),uBody)*exp(-vT*1.5); if(a<.004) discard;
+      vec4 cm=cityMap(vW,vec3(0.)); vec3 L=envDiff(vec3(0.,1.,0.))*1.15+cm.rgb*uLamp*.35+uSunCol*.10+.05; L=max(L,vec3(.21,.25,.29)); float sh=.5+.5*dot(N*sign(dot(N,V)),normalize(vec3(.25,.9,.2))); vec3 tint=mix(vec3(.10,.155,.20)*(.35+1.5*sh*sh),vec3(.95,1.12,1.22),fr*.85+.15*fr*m); oCol=vec4(L*mix(vec3(.62,.82,.95),tint,uBody),min(a,.96)); }` });
 }
 export function skidMaterial() {
   return mat({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: 'in float aA; in float aS; out float vA,vS; out vec2 vP; void main(){ vA=aA; vS=aS; vP=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',

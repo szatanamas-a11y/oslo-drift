@@ -509,7 +509,7 @@ export function buildCity() {
     car(x, z) { let best = null; const test = p => { if (p.top > 1.5 || p.solid) return; const d = sdConvex(p, x, z); if (d < 1.15 && (!best || d < best.d)) best = { d }; }; for (const p of H.at(x, z)) test(p); for (const p of W.dyn) if (Math.abs(p.cx - x) < 6 && Math.abs(p.cz - z) < 6) test(p); return best; },
     collide(x, z, r, y, hop) {
       let best = null;
-      const test = (p, vx, vz) => { if (hop && !p.solid && p.top <= 1.5) return; if (y > p.top - .3 || (p.bot !== undefined && y < p.bot)) return; const d = sdConvex(p, x, z); if (d < r && (!best || r - d > best.depth)) best = { nx: p.nrm[p.k][0], nz: p.nrm[p.k][1], depth: r - d, vx, vz, p }; };
+      const test = (p, vx, vz) => { if (hop === 3 ? p.solid : hop && !p.solid && (hop === 2 || p.top <= 1.5)) return; /* 2: same budynki, 3: wszystko poza budynkami */ if (y > p.top - .3 || (p.bot !== undefined && y < p.bot)) return; const d = sdConvex(p, x, z); if (d < r && (!best || r - d > best.depth)) best = { nx: p.nrm[p.k][0], nz: p.nrm[p.k][1], depth: r - d, vx, vz, p }; };
       for (const p of H.at(x, z)) test(p, 0, 0);
       for (const p of W.dyn) if (Math.abs(p.cx - x) < 20 && Math.abs(p.cz - z) < 20) test(p, p.vx, p.vz);
       return best;

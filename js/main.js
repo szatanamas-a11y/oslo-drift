@@ -70,7 +70,7 @@ async function boot() {
   const RIDES = [{ name: 'Husqvarna Svartpilen 401', top: 182, spec: SPEC, v4: 0, bike: make('svart', 0) }]; await step(.78, 'Skręcam Panigale V4'); RIDES.push({ name: 'Ducati Panigale V4', top: 280, spec: PANIGALE, v4: 1, bike: make('pani', 5) }); let ride = 0, bike = RIDES[0].bike;
   // motocykle i postacie: pełna siatka tylko na ekranie wyboru, w jeździe lżejsza, w cieniu i odbiciu całkiem prosta
   if (await lodReady) for (const R of RIDES) R.bike.root.traverse(o => { const g = o.isMesh && o.geometry, n = g && g.attributes.position && !o.isInstancedMesh ? (g.index ? g.index.count : g.attributes.position.count) / 3 : 0; if (n < 1500) return; try { const hero = n > 60000; o.userData.rlod = [g, thin(g, hero ? 38000 : n * .45 | 0, hero ? .0018 : .0022), o.userData.rlod?.[2] || thin(g, Math.max(500, n * .12 | 0), .06, 1)]; } catch { } });
-  const reaper = new Reaper(scene, bikeM, W); if (await lodReady) reaper.root.traverse(o => { const g = o.isMesh && o.geometry, n = g ? g.index.count / 3 : 0; if (n > 900) try { o.userData.rlod = [g, thin(g, n * .55 | 0, .0022), thin(g, Math.max(400, n * .14 | 0), .05, 1)]; } catch { } });
+  const reapM = Mt.paintMaterial({ GHOST: 1 }); reapM.side = THREE.DoubleSide; reapM.uniforms.uKick.value = .15; const reaper = new Reaper(scene, reapM, W); if (await lodReady) reaper.root.traverse(o => { const g = o.isMesh && o.geometry, n = g ? g.index.count / 3 : 0; if (n > 900) try { o.userData.rlod = [g, thin(g, n * .55 | 0, .0022), thin(g, Math.max(400, n * .14 | 0), .05, 1)]; } catch { } }); reaper.haunt();
   const traffic = buildTraffic(C, paint, scene, 16), phys = new BikePhysics(W), chase = new ChaseCamera(), snd = new Sound(), fx = effects(), crowd = pipe.crowd = new Crowd(scene, C, mobile ? 130 : 180, { mat: Mt.crowdMaterial(), depth: Mt.crowdDepth() }); sigM.uniforms.uClock = C.clock; snd.on = store.get('sound', true);
 
   // ekran wyboru: obie postaci stoją przy swoich maszynach na deptaku Karla Johana
@@ -220,10 +220,11 @@ async function boot() {
   // żniwiarz: co jego ciosy robią z graczem
   const smoke = (x, y, z, n, k = 1) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, s = (.6 + Math.random() * 2.6) * k; fx.puff(x + Math.cos(a) * .4, y + .3 + Math.random() * 1.1, z + Math.sin(a) * .4, phys.vx * .5 + Math.cos(a) * s, .5 + Math.random() * 1.6, phys.vz * .5 + Math.sin(a) * s, .35, 1.7, .34, 1.3); } };
   const shove = (s, k) => { phys.vx += Math.cos(phys.yaw) * s * k; phys.vz -= Math.sin(phys.yaw) * s * k; phys.r -= s * k * .09; chase.shake = Math.max(chase.shake, .75); snd.clang(1); hap.hit(150, 1); };
-  const reapFx = {
+  let mistT = 0; const reapFx = {
     hit(h, s) { snd.clang(1.2); if (crash.J && wreck(h)) return true; shove(s, 6); return false; },
     shove: s => shove(s, 5.2), bell() { snd.bell(); hap.hit(90, .7); }, whoosh(k) { snd.whoosh(k); hap.hit(k ? 60 : 35, k ? .8 : .5); },
-    clang(x, y, z) { snd.clang(.8); hap.hit(80, .8); chase.shake = Math.max(chase.shake, .45); smoke(x, y - .3, z, 8, .7); }, poof(x, y, z) { smoke(x, y, z, 26); },
+    clang(x, y, z) { snd.clang(.8); hap.hit(80, .8); chase.shake = Math.max(chase.shake, .45); smoke(x, y - .3, z, 8, .7); }, poof(x, y, z) { smoke(x, y, z, 26); }, phase() { snd.phase(); },
+    mist(r, dt) { mistT += dt * 34; while (mistT > 1) { mistT--; const j = () => Math.random() - .5, s = Math.sin(r.yaw), c = Math.cos(r.yaw), b = Math.random() * 1.6 - .9; fx.puff(r.x - s * b + j() * .4, r.y + .3 + Math.random() * 1.1, r.z - c * b + j() * .4, s * r.v * .72 + j(), .2 + Math.random() * .7, c * r.v * .72 + j(), .16, 1.1, .20, .6); } },
   };
   const lite = () => { const q = phys.speed / phys.S.vmax; return clamp((q - .44) / .54, 0, 1) ** 1.15; }; // smużenie świateł miasta: wchodzi płynnie przed połową prędkości maksymalnej, dalej coraz dłuższe
   let tailQ = 0;
@@ -293,7 +294,7 @@ async function boot() {
       else if (ms < 17.4) { if (++good > 6 && lv < cap) { level(lv + 1); good = 0; hold = .6; } } else good = 0; } } }
   }
   hold = 1.5; pipe.aniso(tier);
-  await step(.88, 'Kompiluję shadery'); sim(1 / 60); draw(1 / 60); started = true; cast(); reaper.root.visible = true; draw(1 / 60); reaper.root.visible = false; started = false; cast(); await step(1, 'Gotowe'); // oba motocykle na próbę, żeby wybór ani pierwszy zakręt niczego już nie kompilował
+  await step(.88, 'Kompiluję shadery'); sim(1 / 60); draw(1 / 60); started = true; cast(); reaper.root.visible = true; reaper.show(.5); draw(1 / 60); reaper.show(0); reaper.root.visible = false; started = false; cast(); await step(1, 'Gotowe'); // oba motocykle na próbę, żeby wybór ani pierwszy zakręt niczego już nie kompilował
   // stan przeżywa podmianę wersji strony
   const h = window.claude?.hot; h?.snapshot?.(() => ({ x: phys.x, z: phys.z, yaw: phys.yaw, started })); h?.ready?.(d => { if (d && d.started) { phys.reset(d.x, d.z, d.yaw); chase.reset(); started = true; pause(); $('go').textContent = 'Jedź dalej'; } });
   document.body.className = 'menu'; requestAnimationFrame(frame);

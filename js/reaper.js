@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Buf } from './city.js';
 import { PAINT, M, addGeo, T, tube, rod, revolve, sdfMesh, smin, smax, ell, caps, rbox } from './bike.js';
 import { wrapPi } from './physics.js';
+import { ghostMaterial } from './materials.js';
 
 const V3 = THREE.Vector3, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
 const PAL = {
@@ -124,13 +125,25 @@ function scythe() { // kosa: chwyt w zerze, ostrze u góry wygięte w stronę -x
 
 export class Reaper {
   constructor(scene, mat, W) {
-    this.W = W; this.state = 'off'; this.tr = []; this.s = 0; this.cool = 0; this.hot = 0; this.slow = 0; this.n = 0; this.warn = 0; this.x = this.z = this.y = 0; this.lon = -50; this.lat = 0; this.latV = 0; this.v = 0; this.yaw = 0; this.lean = 0; this.hy = 0; this.hv = 0; this.pitch = 0; this.T = 0; this.t = 0; this.side = 1; this.psi = 0; this.yr = 0; this.pose = [0, 0, 0, 0, 0]; this.sm = 0;
+    this.W = W; this.mat = mat; this.ph = 0; this.gone = 0; this.pw = false; this.hard = []; this.soul = []; this.state = 'off'; this.tr = []; this.s = 0; this.cool = 0; this.hot = 0; this.slow = 0; this.n = 0; this.warn = 0; this.x = this.z = this.y = 0; this.lon = -50; this.lat = 0; this.latV = 0; this.v = 0; this.yaw = 0; this.lean = 0; this.T = 0; this.t = 0; this.side = 1; this.psi = 0; this.yr = 0; this.pose = [0, 0, 0, 0, 0]; this.sm = 0;
     const R = this.root = new THREE.Group(), L = this.tilt = new THREE.Group(), m = (g, p, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, mat); o.position.set(x, y, z); p.add(o); return o; }; R.add(L); this.body = new THREE.Group(); L.add(this.body);
     m(chopper(), this.body); m(rider(), this.body); this.fw = m(wheel(FW.r, .085, false), this.body, 0, FW.r, FW.z); this.rw = m(wheel(RW.r, .20, true), this.body, 0, RW.r, RW.z);
     this.arms = new THREE.Group(); this.body.add(this.arms); m(gripArm(), this.arms); this.arm = m(scytheArm(), this.arms, ...SHO); this.scy = m(scythe(), this.arms);
     this.cape = this.makeCape(); this.body.add(new THREE.Mesh(this.cape.g, mat)); R.traverse(o => { if (o.isMesh) o.frustumCulled = false; }); R.visible = false; scene.add(R); this.h = new V3(); this.wave(0, 0); this.posed(0, true);
   }
-  get on() { return this.state !== 'off'; }
+  get on() { return this.state !== 'off' && this.state !== 'fade'; }
+  // powłoki ducha: widoczna, prześwitująca przez auto i spóźniona odbitka; w kapturze dopiero wtedy widać czaszkę
+  haunt() {
+    const M = this.gm = [ghostMaterial(1), ghostMaterial(0, true), ghostMaterial()], pre = M[0].clone(); pre.uniforms = M[0].uniforms; pre.colorWrite = false; pre.depthWrite = true; this.root.traverse(o => { if (o.isMesh) this.hard.push(o); });
+    // najpierw smugi i to, co prześwituje przez auto, potem sama głębia ducha, na końcu jego najbliższa powierzchnia: sylwetka zostaje czytelna
+    const add = (g, src, p) => [M[1], M[2], pre, M[0]].forEach((m, i) => { const o = new THREE.Mesh(g, m); o.matrixAutoUpdate = false; if (src) o.matrix = src.matrix; else o.matrix.copy(T(0, 1.445, -.235, .10, 0, 0, 1.12)); o.frustumCulled = false; o.renderOrder = 3.5 + i * .1; o.userData.noShadow = o.userData.noRefl = 1; p.add(o); this.soul.push(o); });
+    for (const o of this.hard) add(o.userData.rlod?.[1] || o.geometry, o, o.parent); add(skullGeo(.017, PAL.bone), null, this.body); this.show(0);
+  }
+  show(ph, a = 1) { // 0: z krwi i kości, 1: duch
+    this.mat.uniforms.uPh.value = ph; const solid = ph < .985, g = ph > .015 && a > .01; for (const o of this.hard) o.visible = solid; for (const o of this.soul) o.visible = g; if (!g) return;
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), k = ss(0, 1, ph) * a, q = clamp(this.v / 40, 0, 1); this.gm.forEach((m, i) => { const u = m.uniforms; u.uBack.value.set(-s, 0, -c); u.uA.value = k * [1, .8, .55][i]; u.uSm.value = q * k * [.07, .07, 2.6][i]; u.uOff.value = i === 2 ? .35 * q * k : 0; });
+  }
+
   // peleryna: siatka liczona co klatkę, faluje na wietrze
   makeCape() { const b = new Buf(PAINT), U = 14, V = 12; grid(b, U, V, (u, v) => [u, v, 0], PAL.robe, .85); const g = b.geo(); g.attributes.position.setUsage(THREE.DynamicDrawUsage); g.attributes.normal.setUsage(THREE.DynamicDrawUsage); return { g, U, V, rag: Array.from({ length: U + 1 }, (_, i) => .80 + .20 * Math.abs(Math.sin(i * 2.7)) + (i % 2 ? .10 : 0)) }; }
   wave(t, q) { // q: 0 stoi, 1 pełny pęd
@@ -146,7 +159,7 @@ export class Reaper {
     this.arm.rotation.set(a, b, 0, 'YXZ'); this.h.set(...HAND).applyEuler(this.arm.rotation); this.scy.position.set(SHO[0] + this.h.x, SHO[1] + this.h.y, SHO[2] + this.h.z); this.scy.rotation.set(d, 0, c, 'XZY');
   }
   reset() { this.tr.length = 0; this.hide(); this.cool = 4; this.hot = 0; }
-  hide() { this.state = 'off'; this.root.visible = false; this.warn = 0; }
+  hide() { this.state = 'off'; this.root.visible = false; this.warn = 0; this.gone = 0; }
   go(s) { this.state = s; this.T = 0; this.done = false; }
   // punkt na torze gracza: d metrów za nim (d < 0: przed nim, po stycznej)
   at(d, p, o) {
@@ -154,19 +167,20 @@ export class Reaper {
     let x = p.x, z = p.z, left = d; for (let i = this.tr.length - 1; i >= 0; i--) { const q = this.tr[i], l = Math.hypot(q[0] - x, q[1] - z); if (l >= left && l > 1e-4) { const f = left / l; o.a = l > .15 ? Math.atan2(x - q[0], z - q[1]) : this.psi; o.x = x + (q[0] - x) * f; o.z = z + (q[1] - z) * f; if (d < 2.5) o.a = this.psi + wrapPi(o.a - this.psi) * d / 2.5; return o; } left -= l; x = q[0]; z = q[1]; }
     o.x = x; o.z = z; o.a = this.psi; return o;
   }
-  free(p, side) { const s = Math.sin(this.psi), c = Math.cos(this.psi); for (const d of [0, 6, 12]) for (const l of [1.0, 1.8]) if (this.W.collide(p.x + s * d + c * side * l, p.z + c * d - s * side * l, .3, p.y + .2, true)) return false; return true; }
+  free(p, side) { const s = Math.sin(this.psi), c = Math.cos(this.psi); for (const d of [0, 6, 12]) for (const l of [1.0, 1.8]) if (this.W.collide(p.x + s * d + c * side * l, p.z + c * d - s * side * l, .3, p.y + .2, 2)) return false; return true; }
 
-  // p: fizyka gracza, live: 1 jedzie, 0 nie gra, -1 leży po wypadku. cb: { hit, shove, bell, whoosh, clang, poof }
+  // p: fizyka gracza, live: 1 jedzie, 0 nie gra, -1 leży po wypadku. cb: { hit, shove, bell, whoosh, clang, poof, phase, mist }
   update(dt, p, live, cb) {
-    this.t += dt; if (dt <= 0) return; this.cool = Math.max(0, this.cool - dt);
+    this.t += dt; if (dt <= 0) return; this.cb = cb; this.cool = Math.max(0, this.cool - dt);
     if (this.state === 'gloat') return this.gloat(dt, p, live, cb);
     const l = this.tr.at(-1), gap = l ? Math.hypot(p.x - l[0], p.z - l[1]) : 0; if (gap > 9) { this.reset(); this.cool = 2; } if (!l || gap > .6 || !this.tr.length) { this.tr.push([p.x, p.z]); if (this.tr.length > 130) this.tr.shift(); }
     const psi = p.speed > 3 ? Math.atan2(p.vx, p.vz) : p.yaw, yr = clamp(wrapPi(psi - this.psi) / dt, -2.5, 2.5); this.psi = psi; this.yr += (yr - this.yr) * Math.min(1, dt * 14); const kmh = p.speed * 3.6;
-    if (!this.on) { this.warn = 0; this.hot = live > 0 && kmh > 120 ? this.hot + dt : 0; if (this.hot > .3 && this.cool <= 0 && this.tr.length > 45) this.spawn(p, cb); return; }
-    if (live < 0 && this.lon > -22) { this.gv = this.v; this.go('gloat'); return this.gloat(dt, p, live, cb); } // gracz rozbił się sam: żniwiarz dojeżdża popatrzeć
+    if (this.state === 'off') { this.warn = 0; this.hot = live > 0 && kmh > 120 ? this.hot + dt : 0; if (this.hot > .3 && this.cool <= 0 && this.tr.length > 45) this.spawn(p, cb); return; }
+    if (live < 0 && this.lon > -22 && this.on) { this.gv = this.v; this.go('gloat'); return this.gloat(dt, p, live, cb); } // gracz rozbił się sam: żniwiarz dojeżdża popatrzeć
     if (live <= 0) { cb.poof(this.x, this.y, this.z); this.hide(); this.cool = 3; return; }
-    this.slow = kmh < 95 ? this.slow + dt : Math.max(0, this.slow - dt * 2); if (this.slow > 3 || kmh < 45) { cb.poof(this.x, this.y, this.z); this.hide(); this.cool = 2.5; return; }
+    this.slow = kmh < 95 ? this.slow + dt : Math.max(0, this.slow - dt * 2); if (this.state !== 'fade' && (this.slow > 3 || kmh < 45)) { this.go('fade'); this.warn = 0; cb.phase(); }
     this.T += dt; const st = this.state, near = Math.abs(this.lat) > 1.05; let tLon = -5, tLat = 0, grip = 1, aMax = 32;
+    if (st === 'fade') { tLon = this.lon; tLat = this.lat; this.gone = clamp(this.T / .8, 0, 1); cb.mist(this, dt); if (this.gone >= 1) { this.hide(); this.cool = 2.5; return; } } // gracz zwolnił: rozpływa się
     if (st === 'hunt') { tLon = -4.5; if (this.lon > -13 && this.T > this.wait) { const a = this.free(p, this.side), b = this.free(p, -this.side); if (a || b) { if (!a) this.side *= -1; this.go(this.n % 3 === 2 ? 'line' : 'flank'); } } }
     else if (st === 'flank' || st === 'line') { tLat = this.side * (st === 'line' ? 2.15 : 1.95); tLon = near ? 1.75 : -3.2; if (this.T > .5 && !this.free(p, this.side) && this.lon > -3) this.back(.4, -1); else if (Math.abs(this.lon - 1.75) < .8 && Math.abs(this.lat - tLat) < .4) { this.go(st === 'line' ? 'ram' : 'wind'); cb.whoosh(0); } else if (this.T > 6) this.back(.5, -1); }
     else if (st === 'wind') { const D = Math.max(.62, .95 - this.n * .05); tLat = this.side * 1.95; tLon = 1.75; grip = .16; aMax = 4.5; this.warn = 1; if (this.T > D) { this.go('swing'); cb.whoosh(1); } }
@@ -178,27 +192,32 @@ export class Reaper {
     // w bok: w ataku skręt gracza tylko częściowo za nim nadąża
     this.latV += (clamp((tLat - this.lat) * 16 - this.latV * 6, -17, 17) * grip - p.speed * this.yr * (1 - grip)) * dt; this.lat += this.latV * dt; this.lat = clamp(this.lat, -4.5, 4.5);
     // gracz sam wjeżdża w żniwiarza: odbija go i zyskuje chwilę spokoju
-    if ((st === 'flank' || st === 'line' || st === 'wind') && Math.abs(this.lon) < 1.5 && near === false && Math.abs(this.lat) < .8) { const s = Math.sign(this.lat) || this.side; this.latV = s * 4.5; cb.clang(this.x, this.y + .6, this.z); this.back(2.6, -1); }
+    if ((st === 'flank' || st === 'line' || st === 'wind') && Math.abs(this.lon) < 1.5 && near === false && Math.abs(this.lat) < .8 && this.ph < .5) { const s = Math.sign(this.lat) || this.side; this.latV = s * 4.5; cb.clang(this.x, this.y + .6, this.z); this.back(2.6, -1); }
     this.place(dt, p);
   }
-  spawn(p, cb) { const L = Math.min(36, this.tr.length * .6 - 3); this.lon = -L; this.lat = this.latV = 0; this.v = p.speed + 12; this.side = Math.random() < .5 ? -1 : 1; this.n = 0; this.wait = 0; this.slow = 0; this.go('hunt'); const o = this.at(L, p, {}); this.yaw = o.a; this.x = o.x; this.z = o.z; this.y = Math.max(-.9, this.W.height(o.x, o.z, p.y)); this.hy = this.hv = 0; this.root.visible = true; cb.bell(); this.place(1 / 60, p); }
+  spawn(p, cb) { const L = Math.min(36, this.tr.length * .6 - 3); this.lon = -L; this.lat = this.latV = 0; this.v = p.speed + 12; this.side = Math.random() < .5 ? -1 : 1; this.n = 0; this.wait = 0; this.slow = 0; this.go('hunt'); const o = this.at(L, p, {}); this.yaw = o.a; this.x = o.x; this.z = o.z; this.y = Math.max(-.9, this.W.height(o.x, o.z, p.y)); this.ph = 1; this.pw = true; this.gone = 0; this.root.visible = true; cb.bell(); this.place(1 / 60, p); }
   back(w, flip) { this.n++; this.side *= flip; this.wait = w; this.go('hunt'); this.warn = 0; }
   strike(p, cb) { // cios od strony kosy: jeździec leci od żniwiarza
     const s = Math.sin(this.psi), c = Math.cos(this.psi), nx = -this.side * c, nz = this.side * s, hit = { vx: p.vx + nx * 4.5, vz: p.vz + nz * 4.5, nx, nz, ox: s * this.v, oz: c * this.v, k: 13, tall: false };
     if (cb.hit(hit, -this.side)) { this.go('gloat'); this.gv = this.v; return true; } return false;
   }
   gloat(dt, p, live, cb) { // po trafieniu mija leżącego, hamuje i unosi kosę
-    this.T += dt; this.warn = 0; this.gv = Math.max(0, this.gv - 13 * dt); const s = Math.sin(this.yaw), c = Math.cos(this.yaw); let x = this.x + s * this.gv * dt, z = this.z + c * this.gv * dt; const q = this.W.collide(x, z, .6, this.y + .2); if (q) { this.gv *= Math.exp(-9 * dt); x += q.nx * q.depth; z += q.nz * q.depth; } this.x = x; this.z = z; this.lean *= Math.exp(-3 * dt); if (live > 0) { cb.poof(this.x, this.y, this.z); this.hide(); this.tr.length = 0; this.cool = 5; return; } this.draw(dt, this.gv); }
+    this.T += dt; this.warn = 0; this.gv = Math.max(0, this.gv - 13 * dt); const s = Math.sin(this.yaw), c = Math.cos(this.yaw); let x = this.x + s * this.gv * dt, z = this.z + c * this.gv * dt; const q = this.W.collide(x, z, .6, this.y + .2, 2); if (q) { this.gv *= Math.exp(-9 * dt); x += q.nx * q.depth; z += q.nz * q.depth; } this.x = x; this.z = z; this.lean *= Math.exp(-3 * dt); if (live > 0) { cb.poof(this.x, this.y, this.z); this.hide(); this.tr.length = 0; this.cool = 5; return; } this.draw(dt, this.gv); }
   place(dt, p) {
     const o = this.at(-this.lon, p, this.o || (this.o = {})), W = this.W; let c = Math.cos(o.a), s = Math.sin(o.a), x = o.x + c * this.lat, z = o.z - s * this.lat; // lat > 0: po lewej gracza
-    for (let i = 0; i < 2; i++) { const q = W.collide(x, z, .5, Math.max(p.y, 0) + .2, true); if (!q) break; x += q.nx * q.depth; z += q.nz * q.depth; const k = (q.nx * c - q.nz * s) * q.depth; this.lat += k; if (this.latV * k < 0) this.latV *= .4; }
-    // auta przeskakuje
-    let car = 0; for (const f of [-.03, .05, .13, .21, .29]) { const q = W.car(x + s * this.v * f, z + c * this.v * f); if (q && q.d < .75) { car = 1; break; } } const g = Math.max(-.9, W.height(x, z, p.y)); if (car) this.hv += ((1.75 - this.hy) * 130 - this.hv * 19) * dt; else this.hv -= 16 * dt; this.hy += this.hv * dt; if (this.hy <= 0) { this.hy = 0; this.hv = Math.max(0, this.hv); }
-    this.y += (g - this.y) * Math.min(1, dt * 14); const dx = x - this.x, dz = z - this.z, sp = Math.hypot(dx, dz) / dt; const old = this.yaw; if (sp > 3 && sp < 140) this.yaw += wrapPi(Math.atan2(dx, dz) - this.yaw) * Math.min(1, dt * 9); this.x = x; this.z = z;
+    for (let i = 0; i < 2; i++) { const q = W.collide(x, z, .5, Math.max(p.y, 0) + .2, 2); if (!q) break; x += q.nx * q.depth; z += q.nz * q.depth; const k = (q.nx * c - q.nz * s) * q.depth; this.lat += k; if (this.latV * k < 0) this.latV *= .4; }
+    const g = Math.max(-.9, W.height(x, z, p.y)); this.y += (g - this.y) * Math.min(1, dt * 14); const dx = x - this.x, dz = z - this.z, sp = Math.hypot(dx, dz) / dt; const old = this.yaw; if (sp > 3 && sp < 140) this.yaw += wrapPi(Math.atan2(dx, dz) - this.yaw) * Math.min(1, dt * 9); this.x = x; this.z = z;
     const r = clamp(wrapPi(this.yaw - old) / dt * this.v / 9.8, -.75, .75), want = Math.atan(r) + this.latV * .05 - Math.sign(this.lat || 1) * this.pose[4]; this.lean += (want - this.lean) * Math.min(1, dt * 8); this.draw(dt, this.v);
   }
+  // przenikanie: tuż przed autem, tramwajem, drzewem czy słupem staje się duchem, za nimi wraca do ciała
+  phase(dt, v) {
+    const W = this.W, s = Math.sin(this.yaw), c = Math.cos(this.yaw), y = Math.max(this.y, 0) + .2, at = d => W.collide(this.x + s * d, this.z + c * d, .42, y, 3), inn = at(-.9) || at(.2) || at(1.4); let to = inn || this.state === 'fade' ? 1 : 0;
+    if (!to && this.state !== 'swing' && !(this.state === 'ram' && this.T > .5)) for (let d = 2.4; d < 2.4 + v * .24; d += 1.1) if (at(d)) { to = 1; break; }
+    if (to && !this.pw && this.lon > -14) this.cb?.phase(); this.pw = !!to; this.ph = clamp(this.ph + (to ? dt / (inn ? .05 : .16) : -dt / .34), 0, 1); if (this.ph > .3 && this.state !== 'fade') this.cb?.mist(this, dt); this.show(this.ph, 1 - this.gone);
+  }
   draw(dt, v) {
-    const R = this.root; R.position.set(this.x, this.y + this.hy, this.z); R.rotation.set(0, this.yaw, 0); this.tilt.rotation.set(0, 0, -this.lean); this.pitch += (clamp(-this.hv * .055, -.32, .28) - this.pitch) * Math.min(1, dt * 9); this.body.rotation.x = this.pitch; this.fw.rotation.x += v / FW.r * dt; this.rw.rotation.x += v / RW.r * dt; if (this.state !== 'gloat' && Math.abs(this.lat) > .5) this.arms.scale.x = this.lat > 0 ? 1 : -1;
+    this.phase(dt, v);
+    const R = this.root; R.position.set(this.x, this.y, this.z); R.rotation.set(0, this.yaw, 0); this.tilt.rotation.set(0, 0, -this.lean); this.fw.rotation.x += v / FW.r * dt; this.rw.rotation.x += v / RW.r * dt; if (this.state !== 'gloat' && Math.abs(this.lat) > .5) this.arms.scale.x = this.lat > 0 ? 1 : -1;
     this.posed(dt); this.wave(this.t, clamp(v / 38, 0, 1)); R.updateMatrixWorld(true);
   }
 }
