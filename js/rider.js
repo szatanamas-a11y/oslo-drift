@@ -5,6 +5,7 @@ import { Buf } from './city.js';
 import { PAINT, M as M0, T, addGeo, tube, rod, bx, sdfMesh, smin, smax, rbox, ell } from './bike.js';
 import { buildBody, BONES } from './body.js';
 import RD5 from './rd5.js';
+import { buildPack, PACK } from './pack.js';
 import { panel, text, bakeAO, wind, ux, pz, py } from './panels.js';
 const V3 = THREE.Vector3, len = Math.hypot, mn = Math.min, mx = Math.max, abs = Math.abs, PI = Math.PI;
 const cl = (v, a = 0, b = 1) => mn(b, mx(a, v)), mix = (a, b, t) => a + (b - a) * t, ss = (a, b, v) => { const t = cl((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -177,7 +178,7 @@ export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl
     const K = p.show, br = Math.sin(t * 1.55 + K.ph), sw = nz(t, .42, K.ph), g = K.look * (.72 + .28 * nz(t, .23, K.ph + 3)) + .10 * nz(t, .61, 5), P = K.hip, Rr = K.rot;
     hipG.position.set(P[0] + .010 * sw, P[1] + .002 * br, P[2]); hipG.rotation.set(Rr[0], Rr[1] + .025 * sw, Rr[2] - .022 * sw, 'YXZ'); chest.rotation.set(Rr[3] + .014 * br, Rr[4] + .03 * sw, Rr[5] + .020 * sw, 'YXZ');
     head.rotation.set(K.nod + .05 * nz(t, .37, 7), spr('shy', g, 4, .9, dt), .05 * nz(t, .31, 1) + K.tilt, 'YXZ'); hipG.updateMatrix(); chest.updateMatrix();
-    const C = HB.multiplyMatrices(hipG.matrix, chest.matrix); body.updateWorldMatrix(true, false);
+    sway(.4, .6 * br, 0, sw, dt, .14); const C = HB.multiplyMatrices(hipG.matrix, chest.matrix); body.updateWorldMatrix(true, false);
     limbs.forEach((l, j) => { const s = l.s, a = new V3(s * JS[0], JS[1] + .004 * br, JS[2]).applyMatrix4(C), H = K.hands[j], c = new V3(...H.p); if (H.free) c.x += .006 * sw, c.y += .004 * br; ik(a, c, uA, lA, pole.set(...H.pole), K1); orient(l.arm[0], a, K1, fw3.set(-s * .25, .35, 1)); orient(l.arm[1], K1, c, fw3.set(-s * .7, .25, .7));
       vz.set(...H.f).normalize(); vy.set(...H.u).addScaledVector(vz, -vz.dot(vy.set(...H.u))).normalize(); vx.crossVectors(vy, vz); basis.makeBasis(vx, vy, vz).setPosition(vb.copy(a).sub(c).setLength(0).add(K1.copy(c)));
       const par = l.hand.parent; par.updateWorldMatrix(true, false); HI.copy(par.matrixWorld).invert().multiply(body.matrixWorld).multiply(basis); HI.decompose(l.hand.position, l.hand.quaternion, vb);
@@ -210,7 +211,7 @@ export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl
     // głowa: patrzy w głąb zakrętu, trzyma poziom, przy postoju się rozgląda
     const look = spr('ly', cl(beta * .62 + lead * .75 * grip * (1 - slow) + p.steer * .55 * dn, -.95, .95), 12, .8, dt), roll = spr('lr', p.lean * .62 + lead * .10 * grip, 11, .75, dt), up0 = hipG.rotation.x + pitch;
     head.rotation.set(-up0 * .86 + .04 + .85 * cl(p.up || 0, -.2, .6) + gp + spr('np', brk * .10 - acc * .05 - sv * .05 + hic * .10, 13, .35, dt) + .016 * nz(t, 7.3, 2) * wind - br * .010, look + gy, roll + .022 * nz(t, .8, 9) * calm + .012 * nz(t, 5.9, 4) * wind, 'YXZ');
-    hipG.updateMatrix(); chest.updateMatrix(); stM.makeRotationFromQuaternion(Q);
+    sway(up0, sv, acc - brk, lead * .5 + p.delta * .4, dt); hipG.updateMatrix(); chest.updateMatrix(); stM.makeRotationFromQuaternion(Q);
     // na dłuższym postoju lewa dłoń schodzi z kierownicy i odpoczywa na udzie
     rest = spr('rest', idle > 2.6 && idle % 17 < 11.5 ? 1 : 0, 5.5, .95, dt);
     const hands = limbs.map(l => l.wr.clone().sub(PIV).applyMatrix4(stM).add(PIV)), sh = l => new V3(l.s * (JS[0] - .012 * cor * (l.s === Math.sign(lead) ? 1 : 0)), JS[1] + br * mix(.002, .006, still) + .010 * acc + .008 * brk + .004 * nz(t, 1.1, l.s * 3) * calm, JS[2] + .016 * brk + .010 * acc).applyMatrix4(chest.matrix).applyMatrix4(hipG.matrix);
@@ -278,13 +279,17 @@ export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl
       step: (p, dt, t, out) => { CM.multiplyMatrices(hipG.matrix, chest.matrix); H.multiplyMatrices(CM, head.matrix); CI.copy(CM).invert(); root(a).applyMatrix4(H); const sp = 14 * (1 - Math.exp(-(p.speed || 0) / 14)), bt = p.beta || 0, fresh = !init || a.distanceTo(P[0]) > .5; if (fresh) { init = 1; P.forEach((v, i) => { v.copy(a); v.y -= i * L; v.z -= i * .02; O[i].copy(v); }); }
         const n = fresh ? 60 : mx(1, Math.ceil(dt / .009)), h = (fresh ? .5 : dt) / n, k = 1.2 + sp * .11; for (let u = 0; u < n; u++) { const tt = t + u * h; P[0].copy(a);
           for (let i = 1; i < N; i++) { const v = P[i], o = O[i]; w.copy(v).sub(o).multiplyScalar(Math.exp(-3 * h)).clampLength(0, .04); o.copy(v); v.add(w); const gs = Math.sin(tt * (3 + sp * .5) - i) * mn(1, sp / 16) * (2 + sp * .09); w.set(-9.8 * Math.sin(p.lean || 0) + k * (Math.sin(bt) * sp - w.x / h) * .5 + gs, -9.8 * Math.cos(p.lean || 0) + k * ((.03 + .10 * sp / 14) * sp - w.y / h) * .45 + gs * .5, k * (-Math.cos(bt) * sp * .55 - w.z / h) * .5).clampLength(0, 220); v.addScaledVector(w, h * h); }
-          for (let r = 0; r < 4; r++) for (let i = 1; i < N; i++) { w.subVectors(P[i], P[i - 1]).setLength(L); P[i].copy(P[i - 1]).add(w); w.copy(P[i]).applyMatrix4(CI); const zb = -.150 + .062 * mx(0, mn(1, (w.y - .36) / .15)); if (w.y > -.05 && w.y < .56 && w.z > zb && abs(w.x) < .18) { w.z += (zb - w.z) * .6; w.applyMatrix4(CM).sub(P[i]); P[i].add(w); O[i].add(w); } } }
+          for (let r = 0; r < 4; r++) for (let i = 1; i < N; i++) { w.subVectors(P[i], P[i - 1]).setLength(L); P[i].copy(P[i - 1]).add(w); w.copy(P[i]).applyMatrix4(CI);
+            if (pk && abs(w.x) < PACK.W / 2 + .02 && w.z < pk.position.z + .03 && w.z > pk.position.z - PACK.D - .02) { const top = pk.position.y + PACK.H + .035 + (pk.position.z - w.z) * Math.sin(pk.rotation.x); if (w.y < top) { w.y = top; w.applyMatrix4(CM); O[i].lerp(w, .5); P[i].copy(w); continue; } } /* kucyk leży na plecaku */ const zb = -.150 + .062 * mx(0, mn(1, (w.y - .36) / .15)); if (w.y > -.05 && w.y < .56 && w.z > zb && abs(w.x) < .18) { w.z += (zb - w.z) * .6; w.applyMatrix4(CM).sub(P[i]); P[i].add(w); O[i].add(w); } } }
         fw.set(0, .15, 1).transformDirection(H); for (let i = 0; i < 3; i++) { orient(g, P[i], P[i + 1], fw); g.updateMatrix(); out(13 + i, g.matrix); } } }; })();
   let now = [{ speed: 0 }, .016, 0];
   const PM = Array.from({ length: BONES }, () => new THREE.Matrix4()), uB = flesh.uB ? flesh.uB.value : Array.from({ length: BONES }, () => new THREE.Matrix4()); let skin = null;
   function pose(fn) { PM[0].copy(hipG.matrix); PM[1].multiplyMatrices(hipG.matrix, chest.matrix); limbs.forEach((l, j) => { [l.arm[0], l.arm[1], l.leg[0], l.leg[1]].forEach((g, k) => { g.updateMatrix(); PM[2 + k * 2 + j].copy(g.matrix); }); }); PM.forEach(fn);
     if (PH) { head.updateMatrix(); hT.multiplyMatrices(PM[1], head.matrix); fn(hT, 10); limbs.forEach((l, j) => { l.leg[2].updateMatrix(); fn(l.leg[2].matrix, 11 + j); }); const o = (i, m) => fn(m, i); if (stand || !skin) tail.bind(o); else tail.step(...now, o); } }
   const hT = new THREE.Matrix4();
+  // plecak wisi na szelkach: odchyla się, gdy głowa idzie do tyłu, i kołysze się na nierównościach
+  let pk = null; const sway = (up, sv, ac, side, dt, lift = 0) => { if (!pk) return; pk.position.y = PACK.y + lift; pk.rotation.set(-spr('pkx', .17 * ss(.35, 1.0, up) + .012 * ac + .020 * sv, 13, .32, dt), 0, spr('pkz', side * .05, 11, .35, dt)); };
+  const wear = (g, inv) => { if (!flesh.pack) return; const a = g.attributes.position, n = g.attributes.aBi, o = [], v = new V3(); for (let i = 0; i < a.count; i++) { if (PH && n.getX(i) > 3) continue; v.fromBufferAttribute(a, i).applyMatrix4(inv); if (abs(v.x) < .22 && v.y > -.05 && v.y < .50 && abs(v.z) < .26) o.push(v.x, v.y, v.z); } pk = buildPack(chest, flesh.pack, o); };
   // ---- bezwładne ciało po wypadku: pozycje kości przychodzą z silnika fizyki ----
   const rag = (() => { const gs = () => [hipG, chest, head, ...limbs.flatMap(l => [l.arm[0], l.arm[1], l.leg[0], l.leg[1], l.leg[2]])], IW = new THREE.Matrix4(), A = new THREE.Matrix4(), I = new THREE.Matrix4(), p = new V3(), q = new THREE.Quaternion(), s = new V3(), hq = new THREE.Quaternion(), cq = new THREE.Quaternion(), rel = []; let home = null, st = null;
     return { L: [uA, lA, uL, lL], side: limbs.map(l => l.s),
@@ -300,10 +305,10 @@ export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl
   // ---- ciało: pozycja wzorcowa to spokojna jazda, z niej powstaje siatka ----
   const neutral = { slide: 0, donut: 0, speed: 13, foot: 0, footSide: 1, lean: 0, steer: 0, beta: 0, aLong: 0, grounded: true, cue: 0, shiftT: 0, throttle: .3, suspV: 0, susp: 0, rpm: 3000, delta: 0, pitch: 0 };
   if (PH) tpose(); else update(neutral, 1 / 60, 0, new THREE.Quaternion(), true); const bindM = []; pose((m, i) => { bindM[i] = m.clone(); });
-  if (PH) { skin = { inv: bindM.map(m => m.clone().invert()) }; const fm = new THREE.Mesh(photoGeo(), flesh.mat); fm.frustumCulled = false; fm.userData.rlod = [geo5, geo5, lighter(geo5, .022)]; if (flesh.depth) fm.userData.depthMat = flesh.depth; body.add(fm); for (const k in S) delete S[k]; cue = null; lastLong = 0;
+  if (PH) { skin = { inv: bindM.map(m => m.clone().invert()) }; const fm = new THREE.Mesh(photoGeo(), flesh.mat); fm.frustumCulled = false; fm.userData.rlod = [geo5, geo5, lighter(geo5, .022)]; if (flesh.depth) fm.userData.depthMat = flesh.depth; body.add(fm); wear(geo5, skin.inv[1]); for (const k in S) delete S[k]; cue = null; lastLong = 0;
     return { update, micro, rag, parts: [hipG, ...limbs.flatMap(l => [...l.arm, l.hand]), fm] }; }
   skin = buildBody(bindM, g => g < 2 ? SU(g === 0 ? 1 : 0) : SU(1 + (g >> 1), outer(g & 1 ? -1 : 1)), .0100, girl);
-  const fm = new THREE.Mesh(skin.buf.geo(), flesh.mat); if (flesh.depth) fm.userData.depthMat = flesh.depth; body.add(fm);
+  const fm = new THREE.Mesh(skin.buf.geo(), flesh.mat); if (flesh.depth) fm.userData.depthMat = flesh.depth; body.add(fm); wear(fm.geometry, skin.inv[1]);
   // twarde ochraniacze leżą dokładnie na powierzchni: promień z osi kości do ciała
   const onSkin = (i, y, dx, dz, sink) => { const m = bindM[i], o = new V3(0, y, 0).applyMatrix4(m), d = new V3(dx, 0, dz).normalize().transformDirection(m); let r = .01; for (let k = 0; k < 60; k++) { const q = skin.field(o.x + d.x * r, o.y + d.y * r, o.z + d.z * r); if (q > -.0004) break; r += mx(.0008, -q * .6); } const l = new V3(dx, 0, dz).normalize(); return T(l.x * (r - sink), y, l.z * (r - sink), 0, Math.atan2(l.x, l.z), 0); };
   limbs.forEach((l, j) => { const o = outer(l.s); let b = new Buf(PAINT), m = onSkin(2 + j, .026, o, .10, .008);

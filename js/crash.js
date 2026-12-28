@@ -1,5 +1,6 @@
 // Wypadek na silniku Jolt Physics (Jorrit Rouwe, MIT): ciało kierowcy to 13 brył połączonych stawami, motocykl to osobna bryła,
 // a dookoła stoją prawdziwe ściany, latarnie i auta z miasta. Czas zwalnia na czas lotu.
+import { PACK } from './pack.js';
 import * as THREE from 'three';
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, M4 = THREE.Matrix4, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ONE = new V3(1, 1, 1);
 // układ brył: 0 miednica, 1 klatka, 2 głowa, potem dla każdej strony: ramię, przedramię, udo, łydka, stopa
@@ -56,7 +57,9 @@ export class Crash {
 
       // ciało
       const [uA, lA, uL, lL] = rag.L, fw = rag.fw, turnZ = new Q4().setFromAxisAngle(new V3(0, 0, 1), Math.PI / 2), turnX = new Q4().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2), cap = (len, rad) => this.capsule(Math.max(.02, len / 2 - rad * .75), rad, [0, len / 2, 0]);
-      const shapes = [this.capsule(.075, .115, [0, -.02, -.01], turnZ), this.capsule(.10, .125, [0, .20, 0]), this.capsule(.03, .135, [0, .115, .01])], mass = [13, 21, 6]; for (let j = 0; j < 2; j++) { shapes.push(cap(uA, .050), cap(lA + .10, .042), cap(uL, .078), cap(lL, .056), this.capsule(.075, .045, [0, -.045, .055], turnX)); mass.push(2.6, 2.1, 8.5, 4.2, 1.6); }
+      const shapes = [this.capsule(.075, .115, [0, -.02, -.01], turnZ), this.capsule(.10, .125, [0, .20, 0]), this.capsule(.03, .135, [0, .115, .01])], mass = [13, 23, 6];
+      { const q = new J.StaticCompoundShapeSettings(), b = new J.BoxShapeSettings(this.v(PACK.W / 2 - .02, PACK.H / 2 - .02, PACK.D / 2 - .03), .02); b.mDensity = 60; q.AddShape(this.v(0, 0, 0), this.q(id), new J.RotatedTranslatedShapeSettings(this.v(0, .20, 0), this.q(id), new J.CapsuleShapeSettings(.10, .125)), 0); q.AddShape(this.v(0, PACK.y + PACK.H / 2, -.14 - PACK.D / 2), this.q(id), b, 0); shapes[1] = this.shape(q); } // klatka razem z plecakiem
+      for (let j = 0; j < 2; j++) { shapes.push(cap(uA, .050), cap(lA + .10, .042), cap(uL, .078), cap(lL, .056), this.capsule(.075, .045, [0, -.045, .055], turnX)); mass.push(2.6, 2.1, 8.5, 4.2, 1.6); }
       const gf = this.gf = new J.GroupFilterTable(13); gf.AddRef(); const no = (a, b) => gf.DisableCollision(a, b); no(0, 1); no(1, 2); no(0, 2); for (const o of [3, 8]) { no(1, o); no(2, o); no(o, o + 1); no(0, o + 2); no(1, o + 2); no(o + 2, o + 3); no(o + 3, o + 4); no(o + 2, o + 4); no(0, o); } no(5, 10); no(1, 4); no(1, 9);
       const T = bones.map(m => { const p = new V3(), q = new Q4(); m.decompose(p, q, X); return { p, q }; });
       this.B = T.map((t, i) => this.add(shapes[i], t.p, t.q, D, BODY, { mass: mass[i], group: i, fr: i > 2 ? .5 : .55, re: .34 }));

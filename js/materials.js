@@ -1,6 +1,7 @@
 // Materiały: fasady, nawierzchnie z odbiciem płaskim, woda, liście, niebo, lakier.
 import { CYCLE } from './street.js';
 import RD5 from './rd5.js';
+import { packTexture } from './pack.js';
 import * as THREE from 'three';
 import { COMMON, NOISE, VERT_COMMON } from './glsl.js';
 
@@ -556,6 +557,14 @@ in vec3 aCol; in vec4 aMat; in float aAO; out vec3 vW,vN,vC,vL; out float vA; fl
           { vec3 dpx=dFdx(vW),dpy=dFdy(vW),r1=cross(dpy,N),r2=cross(N,dpx); float dt=dot(dpx,r1); vec3 g2=sign(dt)*(dFdx(HH)*r1+dFdy(HH)*r2)/max(abs(dt),1e-9); float l3=length(g2); N=normalize(N-g2*min(1.,.40/max(l3,1e-4))*smoothstep(9.,3.,dist)*smoothstep(.05,.25,dot(N,V))); }
           s.alb=min(c,vec3(1.)); s.ao=clamp(vTm.w,.25,1.); s.metal=0.; gCoat=.42*lea+helm; gSheen=.35*blk; }
         #endif
+        #ifdef PACK
+        else if(k==12){ // plandeka plecaka: nadruk, lekkie pofalowanie, splot z bliska, taśmy odblaskowe
+          float rf=step(1.5,vM.x); s.metal=0.; if(vM.x>.5&&rf<.5){ s.alb=texture(tLogo,vUv).rgb; rf=smoothstep(.025,.06,s.alb.b-s.alb.r)*step(.4,s.alb.g); }
+          float blk=smoothstep(.05,.02,s.alb.g); s.rough=mix(mix(.37,.70,blk),.24,rf); s.spec=mix(1.05,.8,blk);
+          vec3 q=vL*8.,q2=vL*21.; vec3 b=(vec3(tnoise(q.yz+q.x),tnoise(q.xz+q.y),tnoise(q.xy+q.z))-.5)*.20+(vec3(tnoise(q2.yz+q2.x),tnoise(q2.xz+q2.y),tnoise(q2.xy+q2.z))-.5)*.09;
+          vec3 w3=vL*900.; float g=smoothstep(1.5,.4,max(fwidth(w3.x)+fwidth(w3.z),fwidth(w3.y))); b+=vec3(sin(w3.x+w3.z),sin(w3.y),sin(w3.z-w3.x))*.035*g; N=normalize(N+b*(1.-.6*rf)); gCoat=.22*(1.-blk);
+          s.emi=vec3(.62,.70,.80)*rf*(.03+.16*uLamp)*smoothstep(.15,.9,dot(N,V)); kick=0.; }
+        #endif
         else if(k==0){ s.rough*=.85+.3*tnoise(vL.xy*50.+vL.z*40.); }
         #ifdef PHOTO
         #else
@@ -566,7 +575,7 @@ in vec3 aCol; in vec4 aMat; in float aAO; out vec3 vW,vN,vC,vL; out float vA; fl
         oCol.rgb+=vec3(.55,.80,.95)*gE*(.05+.6*envDiff(vec3(0.,1.,0.)));
         #endif
       }`,
-    uniforms: { uPh: { value: 0 }, uKick: { value: 1 }, tLogo: { value: defines.RIDER ? suitLogo() : null }, uFit: { value: 0 }, ...(defines.SKIN ? { uB: { value: Array.from({ length: defines.NB || 10 }, () => new THREE.Matrix4()) } } : {}), ...(defines.PHOTO ? { tPh: { value: photoTex() }, uWind: { value: new THREE.Vector4() } } : {}) },
+    uniforms: { uPh: { value: 0 }, uKick: { value: 1 }, tLogo: { value: defines.PACK ? packTexture() : defines.RIDER ? suitLogo() : null }, uFit: { value: 0 }, ...(defines.SKIN ? { uB: { value: Array.from({ length: defines.NB || 10 }, () => new THREE.Matrix4()) } } : {}), ...(defines.PHOTO ? { tPh: { value: photoTex() }, uWind: { value: new THREE.Vector4() } } : {}) },
   });
 }
 // faktura czerwonej postaci (atlas z tools/build5.py)
