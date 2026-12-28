@@ -7,6 +7,7 @@ import { makeTextures, leafTexture, signTexture } from './textures.js';
 import * as Mt from './materials.js';
 import { buildBike } from './bike.js';
 import { Reaper } from './reaper.js';
+import { Contrail } from './contrail.js';
 import { Hell } from './hell.js';
 import { buildTraffic } from './traffic.js';
 import { Pipeline, TIERS } from './render.js';
@@ -72,7 +73,7 @@ async function boot() {
   // motocykle i postacie: pełna siatka tylko na ekranie wyboru, w jeździe lżejsza, w cieniu i odbiciu całkiem prosta
   if (await lodReady) for (const R of RIDES) R.bike.root.traverse(o => { const g = o.isMesh && o.geometry, n = g && g.attributes.position && !o.isInstancedMesh ? (g.index ? g.index.count : g.attributes.position.count) / 3 : 0; if (n < 1500 || o.userData.keep) return; try { const hero = n > 60000; o.userData.rlod = [g, thin(g, hero ? 38000 : n * .45 | 0, hero ? .0018 : .0022), o.userData.rlod?.[2] || thin(g, Math.max(500, n * .12 | 0), .06, 1)]; } catch { } });
   const reapM = Mt.paintMaterial({ GHOST: 1 }); reapM.side = THREE.DoubleSide; reapM.uniforms.uKick.value = .15; const reaper = new Reaper(scene, reapM, W); if (await lodReady) reaper.root.traverse(o => { const g = o.isMesh && o.geometry, n = g ? g.index.count / 3 : 0; if (n > 900) try { o.userData.rlod = [g, thin(g, n * .55 | 0, .0022), thin(g, Math.max(400, n * .14 | 0), .05, 1)]; } catch { } }); reaper.haunt();
-  const traffic = buildTraffic(C, paint, scene, 16), phys = new BikePhysics(W), chase = new ChaseCamera(), snd = new Sound(), fx = effects(), crowd = pipe.crowd = new Crowd(scene, C, mobile ? 130 : 180, { mat: Mt.crowdMaterial(), depth: Mt.crowdDepth() }); sigM.uniforms.uClock = C.clock; snd.on = store.get('sound', true);
+  const traffic = buildTraffic(C, paint, scene, 16), phys = new BikePhysics(W), chase = new ChaseCamera(), snd = new Sound(), fx = effects(), contrail = new Contrail(scene), crowd = pipe.crowd = new Crowd(scene, C, mobile ? 130 : 180, { mat: Mt.crowdMaterial(), depth: Mt.crowdDepth() }); sigM.uniforms.uClock = C.clock; snd.on = store.get('sound', true);
 
   // ekran wyboru: obie postaci stoją przy swoich maszynach na deptaku Karla Johana
   const stage3 = (() => {
@@ -261,6 +262,7 @@ async function boot() {
     }
     if (playing) { const q = clamp(phys.speed / phys.S.vmax, 0, 1); tailQ += (q - tailQ) * Math.min(1, dt * 4); fx.trail(bike.lamp, bike.frame.matrixWorld, (.20 + .34 * tailQ) * (1 + .5 * G.uBrake.value) * clamp(phys.speed / 4, 0, 1), .04 + 3.2 * tailQ + 3.4 * tailQ * tailQ); /* bez progu: od pierwszych metrów krótka poświata, przy maksymalnej prędkości długa i rozmyta */ }
     pipe.lens.update(dt, playing ? vel : 0);
+    if (contrail.ride !== bike) { contrail.ride = bike; contrail.pack = null; bike.root.traverse(o => { if (o.userData.pack) contrail.pack = o; }); contrail.clear(); } contrail.update(dt, bike, contrail.pack, phys.kmh, playing && !crash.on && sink <= 0);
     fx.update(dt);
   }
   function draw(dt) {
@@ -302,7 +304,7 @@ async function boot() {
   const h = window.claude?.hot; h?.snapshot?.(() => ({ x: phys.x, z: phys.z, yaw: phys.yaw, started })); h?.ready?.(d => { if (d && d.started) { phys.reset(d.x, d.z, d.yaw); chase.reset(); started = true; pause(); $('go').textContent = 'Jedź dalej'; } });
   document.body.className = 'menu'; requestAnimationFrame(frame);
   window.__back = () => { if (!playing) return false; pause(); return true; };
-  window.__game = { crash, hell, wreck, reaper, snd, get playing() { return playing; }, stage3, hap, get bike() { return bike; }, choose, RIDES, phys, chase, inp, keys, C, G, pipe, cam, traffic, renderer, TIMES, setTime, play, step(n, d = 1 / 60) { for (let i = 0; i < n; i++) { t += d; sim(d); } }, draw: () => { draw(1 / 60); hud(1); }, setTier: k => { tier = k; auto = k; pipe.setTier(k); }, get tier() { return tier; }, setCam: (p, l, f = 45) => { cam.position.set(...p); cam.up.set(0, 1, 0); cam.lookAt(...l); cam.fov = f; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); focus.set(...l); renderer.info.reset(); pipe.render(cam, focus, { speed: 0, fade: 0, sh: started ? 0 : 5 }); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
+  window.__game = { contrail, crash, hell, wreck, reaper, snd, get playing() { return playing; }, stage3, hap, get bike() { return bike; }, choose, RIDES, phys, chase, inp, keys, C, G, pipe, cam, traffic, renderer, TIMES, setTime, play, step(n, d = 1 / 60) { for (let i = 0; i < n; i++) { t += d; sim(d); } }, draw: () => { draw(1 / 60); hud(1); }, setTier: k => { tier = k; auto = k; pipe.setTier(k); }, get tier() { return tier; }, setCam: (p, l, f = 45) => { cam.position.set(...p); cam.up.set(0, 1, 0); cam.lookAt(...l); cam.fov = f; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); focus.set(...l); renderer.info.reset(); pipe.render(cam, focus, { speed: 0, fade: 0, sh: started ? 0 : 5 }); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }
 function fail(m) { document.body.className = 'load'; $('loadtxt').textContent = m; $('bar').parentElement.style.display = 'none'; }
 addEventListener('error', e => { if (document.body.className === 'load') fail('Gra nie wystartowała: ' + e.message); });

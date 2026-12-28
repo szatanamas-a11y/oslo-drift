@@ -601,6 +601,13 @@ export function puffMaterial() {
       vec3 L=vW-uHeadP; vec3 c=(uPit.w>.01?pitLight(vW,vec3(0.,-.4,0.))*.55:vec3(0.))+envDiff(vec3(0,1,0))*cm.a*.75+cm.rgb*uLamp*.4+uSunCol*.16*ph*sunShadow(vW,vec3(0,1,0))+uTailC*.3/(.4+dot(vW-uTailP,vW-uTailP)); oCol=vec4(c*(.75+.4*n),a); }` });
 }
 
+// smuga kondensacyjna na całym modelu: delikatne wstęgi zwrócone do kamery, przy modelu cienkie, dalej szersze, rozwiane i coraz rzadsze
+export function contrailMaterial() {
+  return mat({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: `in vec3 aT; in vec4 aQ; in float aS; out vec3 vW; out vec4 vQ; void main(){ float t=aQ.y*.65,w=aS*(.013+.050*(1.-exp(-t*14.))+.10*t); vec3 V=cameraPosition-position,S=cross(aT,V); S=dot(S,S)>1e-8?normalize(S):vec3(0.); vW=position+S*aQ.x*w; vQ=aQ; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
+    fragmentShader: COMMON + OUT + `in vec3 vW; in vec4 vQ; void main(){ float t=vQ.y*.65,dC=distance(vW,cameraPosition),n=fbm(vec2(vQ.w*2.2,vQ.x*1.2+7.)),q=smoothstep(0.,.05,t),r=abs(vQ.x)+(n-.5)*1.3*q; float a=.21*pow(smoothstep(1.,0.,r),1.3)*(.55+.9*n)*vQ.z*smoothstep(0.,.008,t)*pow(1.-vQ.y,1.5)*smoothstep(.35,1.2,dC); if(a<.003) discard;
+      vec4 cm=cityMap(vW,vec3(0.)); vec3 V=normalize(cameraPosition-vW); float ph=.35+1.4*pow(max(dot(-V,uSunDir),0.),4.); vec3 c=envDiff(vec3(0.,1.,0.))*1.5+cm.rgb*uLamp*.6+uSunCol*.24*ph*sunShadow(vW,vec3(0.,1.,0.)); c=mix(c,vec3(dot(c,vec3(.3,.5,.2))),.55); c=max(c,vec3(.34,.36,.39)); oCol=vec4(c*(.7+.6*n),min(a,.8)); }` });
+}
 // smuga za tylnym światłem: wstęga zwrócona do kamery, gorący rdzeń i miękka czerwona poświata
 // smuga tylnego światła: odcinek lampy splątany z rozmyciem o promieniu s; każda kolejna odbitka jest bardziej nieostra
 export function trailMaterial() {

@@ -1,0 +1,5 @@
+// Para przy przekroczeniu 100 km/h: arkusz ujęć zza pleców i z boku. Użycie: await import('/test/smuga.js'); __smuga(motocykl, [sekundy od przekroczenia])
+await import('./smierc.js'); const g = window.__game, p = g.phys;
+window.__smuga = (ride = 1, TT = [-.1, .3, .7, 1.4, 2.8], cols = 3) => { const out = [], F = [], up = g.reaper.update; g.reaper.update = () => { }; const log = s => out.push([s, Math.round(p.kmh), +g.contrail.k.toFixed(2), g.contrail.mesh.visible, g.crash.on]);
+  const side = () => { const s = Math.sin(p.yaw), c = Math.cos(p.yaw); g.setCam([p.x - c * 3.4 - s * 1.6, p.y + 1.6, p.z + s * 3.4 - c * 1.6], [p.x - s * .8, p.y + .9, p.z - c * .8], 46); };
+  __ride(ride, 4, 1, 60); __cars(false); let i = 0; while (p.kmh < 99 && i++ < 3000 && !g.crash.on) __go(1 / 60 + 1e-6); let T = -.1; for (const t of TT) F.push(() => { if (t > T + .01) { __go(t - T); T = t; } g.draw(); log(t); }); F.splice(3, 0, side); __grid(F, cols, 700); g.reaper.update = up; return [out, __errs, __shErr()]; };

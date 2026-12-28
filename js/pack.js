@@ -59,7 +59,7 @@ export function buildPack(chest, mat, pts) {
     for (const [y, a, x] of [[.215, 18, .085], [.155, 42, .06], [.105, 72, .05], [.065, 105, .05]]) { const q = a * PI / 180; add([s * x, y, 0], [s * Math.sin(q), 0, Math.cos(q)]); } P.push({ p: new V3(s * .150, .03, z0 - .004), n: new V3(s, 0, -.3) });
     strap(b, P.slice(0, 9), .056, .012, PAD, 44); strap(b, P.slice(0, 8).map(q => ({ p: q.p.clone().addScaledVector(q.n, .009), n: q.n })), .024, .003, NYL, 40); strap(b, P.slice(7), .026, .004, NYL, 16);
     const c = P[6]; strap(b, [-1, 0, 1].map(k => ({ p: P[k < 0 ? 5 : k ? 7 : 6].p.clone().lerp(c.p, k ? .62 : 1).addScaledVector(c.n, .0125), n: c.n })), .022, .002, REF, 6); }
-  const straps = new THREE.Mesh(b.geo(), mat); chest.add(straps); const g = boxGeo(), m = new THREE.Mesh(g, mat); m.position.set(0, PACK.y, z0); m.userData.rlod = [g, g, g.userData.low]; m.userData.keep = straps.userData.keep = 1; chest.add(m); m.userData.z0 = z0; return m;
+  const straps = new THREE.Mesh(b.geo(), mat); chest.add(straps); const g = boxGeo(), m = new THREE.Mesh(g, mat); m.position.set(0, PACK.y, z0); m.userData.rlod = [g, g, g.userData.low]; m.userData.keep = straps.userData.keep = m.userData.pack = 1; chest.add(m); m.userData.z0 = z0; return m;
 }
 
 // nadruki na plandece
