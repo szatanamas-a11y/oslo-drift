@@ -211,7 +211,7 @@ export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl
     // głowa: patrzy w głąb zakrętu, trzyma poziom, przy postoju się rozgląda
     const look = spr('ly', cl(beta * .62 + lead * .75 * grip * (1 - slow) + p.steer * .55 * dn, -.95, .95), 12, .8, dt), roll = spr('lr', p.lean * .62 + lead * .10 * grip, 11, .75, dt), up0 = hipG.rotation.x + pitch;
     head.rotation.set(-up0 * .86 + .04 + .85 * cl(p.up || 0, -.2, .6) + gp + spr('np', brk * .10 - acc * .05 - sv * .05 + hic * .10, 13, .35, dt) + .016 * nz(t, 7.3, 2) * wind - br * .010, look + gy, roll + .022 * nz(t, .8, 9) * calm + .012 * nz(t, 5.9, 4) * wind, 'YXZ');
-    sway(up0, sv, acc - brk, lead * .5 + p.delta * .4, dt); hipG.updateMatrix(); chest.updateMatrix(); stM.makeRotationFromQuaternion(Q);
+    sway(up0, sv, acc - brk, lead * .5 + p.delta * .4, dt, 0, -p.lean + chest.rotation.z, cl(p.r || 0, -2, 2) * cl(sp / 9)); hipG.updateMatrix(); chest.updateMatrix(); stM.makeRotationFromQuaternion(Q);
     // na dłuższym postoju lewa dłoń schodzi z kierownicy i odpoczywa na udzie
     rest = spr('rest', idle > 2.6 && idle % 17 < 11.5 ? 1 : 0, 5.5, .95, dt);
     const hands = limbs.map(l => l.wr.clone().sub(PIV).applyMatrix4(stM).add(PIV)), sh = l => new V3(l.s * (JS[0] - .012 * cor * (l.s === Math.sign(lead) ? 1 : 0)), JS[1] + br * mix(.002, .006, still) + .010 * acc + .008 * brk + .004 * nz(t, 1.1, l.s * 3) * calm, JS[2] + .016 * brk + .010 * acc).applyMatrix4(chest.matrix).applyMatrix4(hipG.matrix);
@@ -287,8 +287,11 @@ export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl
   function pose(fn) { PM[0].copy(hipG.matrix); PM[1].multiplyMatrices(hipG.matrix, chest.matrix); limbs.forEach((l, j) => { [l.arm[0], l.arm[1], l.leg[0], l.leg[1]].forEach((g, k) => { g.updateMatrix(); PM[2 + k * 2 + j].copy(g.matrix); }); }); PM.forEach(fn);
     if (PH) { head.updateMatrix(); hT.multiplyMatrices(PM[1], head.matrix); fn(hT, 10); limbs.forEach((l, j) => { l.leg[2].updateMatrix(); fn(l.leg[2].matrix, 11 + j); }); const o = (i, m) => fn(m, i); if (stand || !skin) tail.bind(o); else tail.step(...now, o); } }
   const hT = new THREE.Matrix4();
-  // plecak wisi na szelkach: odchyla się, gdy głowa idzie do tyłu, i kołysze się na nierównościach
-  let pk = null; const sway = (up, sv, ac, side, dt, lift = 0) => { if (!pk) return; pk.position.y = PACK.y + lift; pk.rotation.set(-spr('pkx', .17 * ss(.35, 1.0, up) + .012 * ac + .020 * sv, 13, .32, dt), 0, spr('pkz', side * .05, 11, .35, dt)); };
+  // plecak wisi na szelkach: odchyla się, gdy głowa idzie do tyłu, i kołysze się na nierównościach. W zakręcie spóźnia się za kładącym się ciałem,
+  // przelatuje na drugą stronę i buja się jeszcze chwilę; obraca się wokół szelek (HP nad dnem), więc najmocniej lata jego dół
+  let pk = null; const HP = .30, soft = (v, m) => m * Math.tanh(v / m), sway = (up, sv, ac, side, dt, lift = 0, W = null, yr = 0) => { if (!pk) return; let z = spr('pkz', side * .05, 11, .35, dt), y = 0;
+    if (W !== null) { z += soft((spr('pkw', W, 7.5, .13, dt) - W) * 1.05, .40); y = soft(spr('pky', yr * .16, 6.5, .16, dt), .24); }
+    pk.position.set(Math.sin(z) * HP, PACK.y + lift + HP * (1 - Math.cos(z)), pk.userData.z0 - abs(Math.sin(y)) * .19); pk.rotation.set(-spr('pkx', .17 * ss(.35, 1.0, up) + .012 * ac + .020 * sv, 13, .32, dt), y, z); };
   const wear = (g, inv) => { if (!flesh.pack) return; const a = g.attributes.position, n = g.attributes.aBi, o = [], v = new V3(); for (let i = 0; i < a.count; i++) { if (PH && n.getX(i) > 3) continue; v.fromBufferAttribute(a, i).applyMatrix4(inv); if (abs(v.x) < .22 && v.y > -.05 && v.y < .50 && abs(v.z) < .26) o.push(v.x, v.y, v.z); } pk = buildPack(chest, flesh.pack, o); };
   // ---- bezwładne ciało po wypadku: pozycje kości przychodzą z silnika fizyki ----
   const rag = (() => { const gs = () => [hipG, chest, head, ...limbs.flatMap(l => [l.arm[0], l.arm[1], l.leg[0], l.leg[1], l.leg[2]])], IW = new THREE.Matrix4(), A = new THREE.Matrix4(), I = new THREE.Matrix4(), p = new V3(), q = new THREE.Quaternion(), s = new V3(), hq = new THREE.Quaternion(), cq = new THREE.Quaternion(), rel = []; let home = null, st = null;
@@ -297,7 +300,7 @@ export function buildRider({ mesh, flesh, body, frame = body, steerIn, PIV, girl
       begin(ph) { body.updateWorldMatrix(true, true); home = body.matrixWorld.clone(); st = { speed: 0, lean: ph.lean, beta: 0, r: 0, steer: 0, grounded: true }; const W = rag.get(); limbs.forEach((l, j) => { l.hand.updateWorldMatrix(true, false); rel[j] = W[4 + j * 5].clone().invert().multiply(l.hand.matrixWorld); }); },
       set(M, v, dt, t) { // własny układ postaci stoi w miejscu wypadku, żeby włosy czuły prawdziwy ruch, a nie obrót motocykla
         body.parent.updateWorldMatrix(true, false); body.matrix.copy(body.parent.matrixWorld).invert().multiply(home); body.matrixWorldNeedsUpdate = true; IW.copy(home).invert(); const loc = i => { A.multiplyMatrices(IW, M[i]).decompose(p, q, s); };
-        loc(0); hipG.position.copy(p); hipG.quaternion.copy(q); hq.copy(q).invert(); loc(1); chest.quaternion.copy(hq).multiply(q); cq.copy(q).invert(); loc(2); head.quaternion.copy(cq).multiply(q);
+        loc(0); hipG.position.copy(p); hipG.quaternion.copy(q); hq.copy(q).invert(); if (pk) { const k = Math.exp(-5 * dt); pk.rotation.y *= k; pk.rotation.z *= k; pk.position.x *= k; } loc(1); chest.quaternion.copy(hq).multiply(q); cq.copy(q).invert(); loc(2); head.quaternion.copy(cq).multiply(q);
         limbs.forEach((l, j) => { [l.arm[0], l.arm[1], l.leg[0], l.leg[1], l.leg[2]].forEach((g, k) => { loc(3 + j * 5 + k); g.position.copy(p); g.quaternion.copy(q); }); l.hand.parent.updateWorldMatrix(true, false); A.multiplyMatrices(I.copy(l.hand.parent.matrixWorld).invert(), M[4 + j * 5]).multiply(rel[j]).decompose(l.hand.position, l.hand.quaternion, s); });
         hipG.updateMatrix(); chest.updateMatrix(); if (hair) hair(st, dt, t); now = [st, dt, t]; if (skin) pose((m, i) => uB[i].multiplyMatrices(m, skin.inv[i])); },
       end() { for (const k in S) delete S[k]; cue = null; lastLong = 0; } }; })();

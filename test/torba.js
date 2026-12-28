@@ -1,0 +1,5 @@
+// Bujanie plecaka: slalom, pomiar wychyleń i arkusz klatek. Użycie: await import('/test/torba.js'); __torba(motocykl, km/h)
+await import('./smierc.js'); const g = window.__game, p = g.phys;
+window.__torba = (ride = 1, v = 60, W0 = 620) => { const up = g.reaper.update; g.reaper.update = () => { }; __ride(ride, 4, 1, v / 3.6); __cars(false); while (p.kmh < v - 2 && !g.crash.on) __go(1 / 60 + 1e-6); let pk = null; g.bike.root.traverse(o => { if (o.userData.pack) pk = o; }); const log = [], F = []; let i = 0;
+  const st = () => { const T = i / 60; g.keys.clear(); if (p.kmh < v) g.keys.add('w'); if (T > .4 && T < 1.1) g.keys.add('a'); if (T > 1.1 && T < 2.3) g.keys.add('d'); if (T > 2.3 && T < 3) g.keys.add('a'); g.step(1); if (i++ % 12 === 0) log.push([+T.toFixed(1), Math.round(p.lean * 57.3), Math.round(pk.rotation.z * 57.3), Math.round(pk.rotation.y * 57.3)]); };
+  for (const T of [.3, .75, 1.05, 1.35, 1.7, 2.2, 2.6, 3.1, 3.7]) F.push(() => { while (i < T * 60) st(); g.draw(); }); __grid(F, 3, W0); while (i < 330) st(); g.reaper.update = up; return [log.map(x => x.join(' ')), g.crash.on, __errs, __shErr()]; };
