@@ -2,7 +2,7 @@
 // Motocykl: panele i rury odrysowane ze zdjęcia bocznego (panels.js), AO z siatki wokseli.
 // Kierowca: pola odległości zamienione na siatkę metodą surface nets, AO z tych samych pól.
 import * as THREE from 'three';
-import { Buf } from './shapes.js';
+import { Buf } from './city.js';
 import { buildRider } from './rider.js';
 import { buildPanigale, lampPani, sportWheel, GEO as PG } from './panigale.js';
 import { panel, smooth, text, bakeAO, wind, pz, py } from './panels.js';

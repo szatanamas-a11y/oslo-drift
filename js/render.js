@@ -28,7 +28,7 @@ export class Pipeline {
     this.r = renderer; this.scene = scene; this.depthMat = depthMaterial();
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qc = new THREE.Camera();
     this.shCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 900); this.refCam = new THREE.PerspectiveCamera(); this.bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
-    this.farRT = this.shadowRT(4); this.dirtyFar = true;
+    this.farRT = this.shadowRT(2048); this.dirtyFar = true;
     this.u = { uFog: { value: new THREE.Vector4(.004, 18, .0004, 1) }, uCam: { value: new THREE.Vector3() }, uIP: { value: new THREE.Matrix4() }, uCW: { value: new THREE.Matrix4() }, tDepth: { value: null }, uNF: { value: new THREE.Vector2() } };
     const fs = (uniforms, body, defs) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: 'layout(location=0) out vec4 o; in vec2 vUv;\nfloat fin1(float v){ return (floatBitsToUint(v)&0x7f800000u)==0x7f800000u?0.:v; }\nvec3 fin(vec3 c){ return vec3(fin1(c.r),fin1(c.g),fin1(c.b)); }\n' + body, uniforms, depthTest: false, depthWrite: false, defines: defs || {} });
     this.mAtmo = fs({ ...G, ...this.u, uRes: { value: new THREE.Vector2() }, uSteps: { value: 8 }, uAO: { value: 6 }, uGI: { value: 0 }, uGK: { value: 1 }, uPj: { value: new THREE.Vector2() }, tS: { value: null } }, COMMON + FOG + `uniform vec2 uRes,uPj; uniform sampler2D tS; uniform int uSteps,uAO,uGI; uniform float uGK; // liczba kroków jako uniform: zmiana jakości nie kompiluje shaderów w trakcie jazdy
@@ -135,13 +135,14 @@ export class Pipeline {
   lod(p, d, k = 2) { if (!this.rl) { this.rl = []; this.scene.traverse(o => o.userData.rlod && this.rl.push(o)); } for (const o of this.rl) o.geometry = o.userData.rlod[k]; for (const o of this.lods || (this.lods = this.scene.children.filter(o => o.userData.lod))) { const s = o.boundingSphere; o.geometry = o.userData.lod[p && (!o.frustumCulled || !s || s.center.distanceTo(p) < s.radius + d) ? 0 : 1]; } }
   render(cam, focus, o) {
     const r = this.r, q = TIERS[this.tier]; r.autoClear = false;
-    this.lod(null, 0); cam.updateMatrixWorld(); this.trees?.update(cam, null);
-    if (this.dirtyFar) { this.r.setRenderTarget(this.farRT); this.r.clear(); G.uShFarM.value.set(0, 0, 0, .5, 0, 0, 0, .5, 0, 0, 0, .5, 0, 0, 0, 1); this.dirtyFar = false; /* na autostradzie nic dalekiego nie rzuca cienia na jezdnię */ }
+    this.lod(null, 0); cam.updateMatrixWorld(); this.trees?.update(cam, o.vis); this.kit?.update(cam); this.crowd?.draw(cam, o.vis);
+    if (this.dirtyFar) { this.shadow(this.farRT, 432, 10, 250, 610, G.uShFarM.value, m => m.userData.static); this.dirtyFar = false; }
     if (!this.off.shadow) this.shadow(this.nearRT, focus.x, focus.y, focus.z, o.sh || 44, G.uShNearM.value, () => true);
+    o.vis?.update(cam); const off = o.vis ? o.vis.groups.filter(g => g.mesh.visible && !g.mesh.userData.vis) : []; for (const g of off) g.mesh.visible = false; // zasłonięte: poza odbiciem i obrazem, ale cień dalej rzucają
     if (this.fr++ % q.ev === 0 && !this.off.refl) this.reflect(cam);
     this.lod(cam.position, 34, o.sh ? 0 : 1); // na ekranie wyboru postać w pełnej siatce
     cam.updateMatrixWorld(); this.virt.show(this.off.virt ? '-' : 'M'); this.virt.pick('M', cam, this.H);
-    r.setRenderTarget(this.main); r.clear(); r.render(this.scene, cam);
+    r.setRenderTarget(this.main); r.clear(); r.render(this.scene, cam); for (const g of off) g.mesh.visible = true;
     if (this.off.post) { this.mDown.uniforms.t.value = this.main.texture; this.pass(this.mDown, null); return; }
     const u = this.u; u.uCam.value.setFromMatrixPosition(cam.matrixWorld); u.uIP.value.copy(cam.projectionMatrixInverse); u.uCW.value.copy(cam.matrixWorld); u.uNF.value.set(cam.near, cam.far); u.tDepth.value = this.main.depthTexture;
     this.mAtmo.uniforms.uRes.value.set(this.aw, this.ah); this.mAtmo.uniforms.tS.value = this.main.texture; const gk = o.gi ?? 1; this.mAtmo.uniforms.uGI.value = gk > .01 ? this.gi : 0; this.mAtmo.uniforms.uGK.value = gk; this.mAtmo.uniforms.uPj.value.set(cam.projectionMatrix.elements[0], cam.projectionMatrix.elements[5]); this.pass(this.mAtmo, this.atA);

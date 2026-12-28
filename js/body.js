@@ -1,7 +1,7 @@
 // Ciało kierowcy: jedna ciągła powierzchnia. Mięśnie i płaszczyzny kombinezonu opisane w układach kości,
 // połączone w pozycji jeździeckiej, zamienione na siatkę i zginane na karcie graficznej (do 4 kości na wierzchołek).
 import * as THREE from 'three';
-import { Buf } from './shapes.js';
+import { Buf } from './city.js';
 import { PAINT, smin, smax, rbox, ell, caps } from './bike.js';
 const mn = Math.min, mx = Math.max, abs = Math.abs, len = Math.hypot;
 const cl = (v, a = 0, b = 1) => mn(b, mx(a, v)), mix = (a, b, t) => a + (b - a) * t, ss = (a, b, v) => { const t = cl((v - a) / (b - a)); return t * t * (3 - 2 * t); };

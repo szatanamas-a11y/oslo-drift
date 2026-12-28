@@ -1,7 +1,7 @@
 // Kierowca: przekroje rozpięte wzdłuż kości (loft) z fałdami i szwami, twarde ochraniacze z faz,
 // osobno ruchome biodra, klatka, głowa, ręce, dłonie, nogi i stopy. Ruch napędzają sprężyny.
 import * as THREE from 'three';
-import { Buf } from './shapes.js';
+import { Buf } from './city.js';
 import { PAINT, M as M0, T, addGeo, tube, rod, bx, sdfMesh, smin, smax, rbox, ell } from './bike.js';
 import { buildBody, BONES } from './body.js';
 import RD5 from './rd5.js';

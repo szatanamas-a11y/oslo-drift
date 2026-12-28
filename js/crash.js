@@ -45,7 +45,7 @@ export class Crash {
       let flat = true; for (let i = -7; i <= 7 && flat; i++) for (let j = -7; j <= 7; j++) { const h = W.height(px + i * 6, pz + j * 6, phys.y); if (h < -.01 || h > .14) { flat = false; break; } }
       if (flat) { this.add(this.shape(new J.BoxShapeSettings(this.v(90, 1, 90), .05)), new V3(px, -1, pz), id, S, STATIC, { fr: .75, re: .15 }); for (const s of C.slabs) if (s.bb[0] < px + 60 && s.bb[2] > px - 60 && s.bb[1] < pz + 60 && s.bb[3] > pz - 60) { const q = this.prism(s.pts, -.5, .13, px, pz); if (q) this.add(q, base, id, S, STATIC, { fr: .75, re: .15 }); } }
       else { const N = 96, st = 1.1, hf = new J.HeightFieldShapeSettings(), o = -N / 2 * st; hf.mOffset = this.v(o, 0, o); hf.mScale = this.v(st, 1, st); hf.mSampleCount = N; hf.mBlockSize = 4; hf.mHeightSamples.resize(N * N); const a = new Float32Array(J.HEAPF32.buffer, J.getPointer(hf.mHeightSamples.data()), N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) a[j * N + i] = W.height(px + o + i * st, pz + o + j * st, phys.y); this.add(this.shape(hf), base, id, S, STATIC, { fr: .7, re: .1 }); }
-      for (const p of C.polys) if (p.bb[0] < px + 48 && p.bb[2] > px - 48 && p.bb[1] < pz + 48 && p.bb[3] > pz - 48) { const q = this.prism(p.pts, p.bot ?? -.5, this.top(p), px, pz); if (q) this.add(q, base, id, S, STATIC, { fr: .4, re: this.top(p) > 1.8 ? .62 : .45 }); }
+      for (const p of C.polys) if (p.bb[0] < px + 48 && p.bb[2] > px - 48 && p.bb[1] < pz + 48 && p.bb[3] > pz - 48) { const q = this.prism(p.pts, p.bot ?? -.5, this.top(p), px, pz); if (q) this.add(q, base, id, S, STATIC, { fr: .4, re: p.top > 1.8 ? .62 : .45 }); }
       this.traffic(0);
 
       // motocykl
@@ -94,7 +94,7 @@ export class Crash {
       if (!c) { const own = !dt ? null : 1, q = this.prism(p.pts, -.2, this.top(p), p.cx, p.cz); if (q) { const at = new V3(p.cx, 0, p.cz); c = { b: this.add(q, at, new Q4(), J.EMotionType_Kinematic, STATIC, { fr: .4, re: .3 }), yaw }; this.cars.set(p, c); } if (own) this.free(); }
       else if (dt > 0) { const at = new J.RVec3(p.cx, 0, p.cz), h = (yaw - c.yaw) / 2, r = new J.Quat(0, Math.sin(h), 0, Math.cos(h)); this.bi.MoveKinematic(c.b.GetID(), at, r, dt); J.destroy(at); J.destroy(r); } }
   }
-  top(p) { return p.ph ? p.ph : p.top > 1.5 ? p.top : p.van ? 1.84 : 1.36; }
+  top(p) { return p.top > 1.5 ? p.top : p.van ? 1.84 : 1.36; }
   // ile zwolnić czas: uderzenie prawie stoi, lot w zwolnionym tempie, po upadku czas wraca
   pace(real) { this.real += real; const t = this.real, fly = t < .45 ? .13 : .13 + .17 * clamp((t - .45) / .6, 0, 1); return this.land ? .30 + .45 * clamp((this.T - this.land) / .5, 0, 1) : fly; }
   step(dt) {

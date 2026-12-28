@@ -1,7 +1,7 @@
 // Ducati Panigale V4: obrysy odrysowane ze zdjęcia bocznego. Współrzędne w pikselach zdjęcia:
 // tylna oś (122, 263), przednia (458, 270), ziemia y = 337, 1 px = 4,3 mm.
 import * as THREE from 'three';
-import { Buf } from './shapes.js';
+import { Buf } from './city.js';
 import { PAINT, M as M0, T, addGeo, tube, rod, bx, revolve } from './bike.js';
 import { panel, smooth, text, pz, py } from './panels.js';
 const V3 = THREE.Vector3, mn = Math.min, mx = Math.max, abs = Math.abs;
