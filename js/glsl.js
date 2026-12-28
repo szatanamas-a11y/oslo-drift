@@ -31,7 +31,13 @@ vec3 skyGrad(vec3 d){
   c+=uGlow*(pow(s,5.)*.32+pow(s,48.)*.9)+uGlow*exp(-y*7.)*az*az*.5;
   return c;
 }
-uniform sampler2D uSkyT; uniform float uQ; // uQ: 0 niska, 1 średnia, 2 wysoka
+uniform sampler2D uSkyT;
+#ifdef LITE
+const float uQ=0.;
+#else
+uniform float uQ;
+#endif
+ // uQ: 0 niska, 1 średnia, 2 wysoka
 vec3 skyMap(vec3 d){ d.y=max(d.y,0.); vec2 p=d.xz/(abs(d.x)+d.y+abs(d.z)); return textureLod(uSkyT,vec2(p.x+p.y,p.x-p.y)*.4922+.5,0.).rgb; }
 // niebo widziane w odbiciu: rozmyte szorstkością, z linią zabudowy u dołu
 vec3 envSpec(vec3 d,float r,float vis){
@@ -50,6 +56,13 @@ vec3 envDiff(vec3 n){
   return mix(uGnd,s,t*t*(3.-2.*t));
 }
 float shTap(highp sampler2DShadow t,vec3 c){ return texture(t,c); }
+#ifdef LITE
+// lekko: budynki tylko z dalekiej mapy, motocykl, auta i ludzie z bliskiej, po jednej próbce
+float sunShadow(vec3 wp,vec3 n){
+  float r=shTap(uShFar,(uShFarM*vec4(wp+n*.55,1.)).xyz); if(r<.01) return 0.;
+  vec3 c=(uShNearM*vec4(wp+n*.07,1.)).xyz; vec2 e=abs(c.xy-.5); if(max(e.x,e.y)<.49) r*=shTap(uShNear,vec3(c.xy,c.z-.0006)); return r;
+}
+#else
 float sunShadow(vec3 wp,vec3 n){
   float sl=1.-max(dot(n,uSunDir),0.);
   vec3 q=wp+n*(.035+.09*sl);
@@ -70,6 +83,7 @@ float sunShadow(vec3 wp,vec3 n){
   }
   return mix(far,near,edge);
 }
+#endif
 vec4 cityMap(vec3 wp,vec3 n){ return texture(uCity,(wp.xz+n.xz*1.6-uCityR.xy)*uCityR.zw); }
 
 float ggx(float nh,float a){ float d=nh*nh*(a*a-1.)+1.; return a*a/(PI*d*d+1e-5); }
@@ -112,7 +126,9 @@ vec3 shade(Surf s,vec3 wp,vec3 gn,vec3 v,vec3 reflCol,float reflK,float kick){
     vec3 F=fSchlick(f0,max(dot(v,h),0.));
     col+=(dif/PI*(1.-F)+F*min(ggx(nh,a)*visS(nl,nv,a),18.))*uSunCol*nl*sh*mix(1.,s.ao,.35);
     if(gCoat>0.){ float nhc=max(dot(gn,h),0.),nlc=max(dot(gn,uSunDir),0.),fc=(.04+.96*pow(1.-max(dot(v,h),0.),5.))*gCoat; col=col*(1.-fc)+fc*min(ggx(nhc,.0064)*visS(max(nlc,.02),max(dot(gn,v),.02),.0064),24.)*uSunCol*nlc*sh; }
+    #ifndef LITE
     if(gSheen>0.) col+=gSheen*(dif*.6+.012)*charlie(nh,.45)/(4.*(nl+nv-nl*nv)+.05)*uSunCol*nl*sh;
+    #endif
   }
   float ao=s.ao*vis;
   col+=dif*envDiff(s.n)*ao;
@@ -122,6 +138,8 @@ vec3 shade(Surf s,vec3 wp,vec3 gn,vec3 v,vec3 reflCol,float reflK,float kick){
   float gz=1.-s.rough;
   #ifdef RIDER
   gz*=s.rough>.4?.35*gz:1.;                 // matowa tkanina i skóra nie błyszczą na obrzeżach
+  #ifndef LITE
+  if(uQ>.5){ // od średniej w górę
   // latarnie jako prawdziwe światło kierunkowe: kierunek z gradientu mapy, więc jasna strona wędruje po ciele
   vec4 gx0=cityMap(wp+vec3(3.,0.,0.),vec3(0.)),gx1=cityMap(wp-vec3(3.,0.,0.),vec3(0.)),gz0=cityMap(wp+vec3(0.,0.,3.),vec3(0.)),gz1=cityMap(wp-vec3(0.,0.,3.),vec3(0.));
   vec3 lw=vec3(.33); vec2 gr=vec2(dot(gx0.rgb-gx1.rgb,lw),dot(gz0.rgb-gz1.rgb,lw)); float gm=dot(gx0.rgb+gx1.rgb+gz0.rgb+gz1.rgb,lw)*.5+1e-3;
@@ -129,14 +147,16 @@ vec3 shade(Surf s,vec3 wp,vec3 gn,vec3 v,vec3 reflCol,float reflK,float kick){
   col+=dif*lc*(ll*1.5-up*.55)*s.ao; vec3 hL=normalize(v+Ll); col+=f0*min(ggx(max(dot(s.n,hL),0.),max(a,.012))*vis_(max(ll,.02),nv,a),14.)*lc*ll*s.ao;
   // światło odbite od jezdni oświetla ciało od dołu
   col+=dif*(uSunCol*max(uSunDir.y,0.)*.045*sunShadow(vec3(wp.x,.05,wp.z),vec3(0.,1.,0.))+lc*.10)*max(-s.n.y*.5+.5,0.)*s.ao;
+  }
+  #endif
   #endif
   vec3 r=reflect(-v,s.n);
   vec2 AB=envAB(nv,s.rough); float gk=gz/max(1.-s.rough,.02); vec3 F=f0*AB.x+AB.y*min(s.spec,1.)*min(gk,1.); F*=1.+f0*(1./max(AB.x+AB.y,.2)-1.); // wielokrotne odbicia: szorstki metal nie ciemnieje
   vec3 env=envSpec(r,s.rough,vis)*mix(.35,1.,s.ao)*mix(vis,1.,.35)+lamp*.25;
   col+=F*mix(env,reflCol,reflK);
   if(gCoat>0.){ float nc=max(dot(gn,v),.001),fc=(.04+.96*pow(1.-nc,5.))*gCoat; col=mix(col,(envSpec(reflect(-v,gn),.05,vis)*mix(vis,1.,.35)+lamp*.25
-    #ifndef RIDER
-    +street(wp,reflect(-v,gn))
+    #if !defined(RIDER)&&!defined(LITE)
+    +(uQ>.5?street(wp,reflect(-v,gn)):vec3(0.))
     #endif
     )*mix(.35,1.,s.ao),fc); }
   if(gSheen>0.) col+=gSheen*(dif*.8+.01)*pow(1.-nv,3.)*(envDiff(s.n)*ao+lamp*.5);
@@ -159,7 +179,7 @@ vec3 shade(Surf s,vec3 wp,vec3 gn,vec3 v,vec3 reflCol,float reflK,float kick){
 // kaustyka na wszystkim, co jest pod wodą albo tuż nad nią przy nabrzeżu
 vec3 waterFx(vec3 col,vec3 alb,vec3 wp,vec3 n,float sh){
   float y=wp.y+1.1;                   // lustro wody jest na -1.1
-  if(uCaus<.5||y>2.2) return col;
+  if(uCaus<.5||wp.y>-.04) return col; // tylko pod wodą i na samym nabrzeżu: wcześniej liczył to każdy piksel jezdni
   vec2 q=wp.xz*.42+n.xz*wp.y*.5;
   float c=caustic(abs(n.y)<.5?vec2(dot(wp.xz,vec2(.42,.31)),wp.y*.75):q);
   if(y<0.){

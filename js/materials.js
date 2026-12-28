@@ -1,5 +1,7 @@
 // Materiały: fasady, nawierzchnie z odbiciem płaskim, woda, liście, niebo, lakier.
 import { CYCLE } from './street.js';
+import { PLAY } from './play.js';
+import { LITE } from './lite.js';
 import RD5 from './rd5.js';
 import { packTexture } from './pack.js';
 import * as THREE from 'three';
@@ -15,7 +17,7 @@ for (const [k, v] of Object.entries({
   uSunDir: new THREE.Vector3(0, 1, 0), uSunCol: new THREE.Color(), uZen: new THREE.Color(), uHor: new THREE.Color(), uGlow: new THREE.Color(),
   uGnd: new THREE.Color(), uRim: new THREE.Color(), uTime: 0, uLamp: 1, uWet: 1, uCaus: 1, uLit: .4, uShNear: null, uShFar: null, uShNearM: new THREE.Matrix4(), uShFarM: new THREE.Matrix4(),
   uCity: null, uCityR: new THREE.Vector4(), uHeadP: new THREE.Vector3(), uHeadD: new THREE.Vector3(0, 0, 1), uHeadC: new THREE.Color(), uTailP: new THREE.Vector3(), uTailC: new THREE.Color(),
-  uRefl: null, uReflM: new THREE.Matrix4(), uOpera: new THREE.Vector4(), uBrake: 0, uPit: new THREE.Vector4(), uNoise: noiseTexture(), uFb: fbmTexture(), uSkyT: null, uQ: 1,
+  uRefl: null, uReflM: new THREE.Matrix4(), uOpera: new THREE.Vector4(), uBrake: 0, uPit: new THREE.Vector4(), uNoise: noiseTexture(), uFb: fbmTexture(), uSkyT: null, uQ: 1, uPud: null,
 })) G[k] = { value: v };
 
 // Te same kałuże, które rysuje shader, policzone na procesorze: koło wie, kiedy wjeżdża w wodę.
@@ -35,14 +37,14 @@ export function bakeSky() {
 }
 export const PUD = [.60, .655];
 const tn = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let f = x - i, g = y - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); const q = (a, b) => ND[(b & 255) * 256 + (a & 255)] / 255; return (q(i, j) * (1 - f) + q(i + 1, j) * f) * (1 - g) + (q(i, j + 1) * (1 - f) + q(i + 1, j + 1) * f) * g; };
-export function puddleAt(x, z) { let px = x * .16 + 7.3, py = z * .16 + 7.3, a = .5, s = 0; for (let i = 0; i < 4; i++) { s += a * tn(px, py); [px, py] = [1.6 * px - 1.2 * py, 1.2 * px + 1.6 * py]; a *= .5; } const t = Math.min(1, Math.max(0, (s - PUD[0]) / (PUD[1] - PUD[0]))); return t * t * (3 - 2 * t); }
+export function puddleAt(x, z) { if (PLAY) return 0; let px = x * .16 + 7.3, py = z * .16 + 7.3, a = .5, s = 0; for (let i = 0; i < 4; i++) { s += a * tn(px, py); [px, py] = [1.6 * px - 1.2 * py, 1.2 * px + 1.6 * py]; a *= .5; } const t = Math.min(1, Math.max(0, (s - PUD[0]) / (PUD[1] - PUD[0]))); return t * t * (3 - 2 * t); }
 
 // Każdy piksel sceny przechodzi kontrolę: nie-liczba, nieskończoność albo wartość ujemna (na układach Apple wychodzą z pow i normalize) dałaby przez poświatę czarny ekran.
 // Sprawdzane są bity liczby, bo kompilator Metal potrafi usunąć zwykłe porównania z NaN.
 const guard = f => { if (!f || !f.includes('oCol') || !/void main\s*\(\s*\)/.test(f)) return f; return f.replace(/void main\s*\(\s*\)/, 'void main_()') + `
   float fin1(float v){ return (floatBitsToUint(v)&0x7f800000u)==0x7f800000u?0.:v; }
   void main(){ main_(); oCol=vec4(clamp(vec3(fin1(oCol.r),fin1(oCol.g),fin1(oCol.b)),0.,900.),clamp(fin1(oCol.a),0.,1.)); }`; };
-const mat = (o) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, ...o, fragmentShader: guard(o.fragmentShader), uniforms: { ...G, ...(o.uniforms || {}) } });
+const mat = (o) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, ...o, defines: { ...o.defines, ...(LITE ? { LITE: 1 } : {}) }, fragmentShader: guard(o.fragmentShader), uniforms: { ...G, ...(o.uniforms || {}) } });
 const OUT = 'layout(location=0) out vec4 oCol;\n';
 
 export function cityMaterial(T, defines = {}) {
@@ -78,7 +80,13 @@ export function cityMaterial(T, defines = {}) {
           bool br=st==1||st==9; float rep=br?1.9:5.; vec2 q=vUv/rep; vec4 a=br?textureGrad(bA,q,dx/rep,dy/rep):textureGrad(pA,q,dx/rep,dy/rep); vec4 b=br?textureGrad(bB,q,dx/rep,dy/rep):textureGrad(pB,q,dx/rep,dy/rep);
           s.alb=vC*a.rgb; tn.xy=(b.xy*2.-1.); s.rough=b.z; s.ao=b.w;
           // zacieki i brud przy ziemi
-          float grime=fbm(vec2(vUv.x*1.3,vUv.y*.16)); s.alb*=mix(1.,.62,smoothstep(.5,.85,grime))*mix(.6,1.,smoothstep(0.,1.6,vUv.y));
+          
+          #ifdef LITE
+          float grime=textureLod(uFb,vec2(vUv.x*1.3,vUv.y*.16)/32.,2.).r;
+          #else
+          float grime=fbm(vec2(vUv.x*1.3,vUv.y*.16));
+          #endif
+          s.alb*=mix(1.,.62,smoothstep(.5,.85,grime))*mix(.6,1.,smoothstep(0.,1.6,vUv.y));
           s.ao*=mix(.55,1.,smoothstep(0.,1.1,vUv.y));
           if(st<8){
             float bw=vP.x,fh=vP.y,sd=vP.w; bool std=sd<4000.; float gf=std?(st==0?4.4:st==1?4.2:st==4?4.:4.4):fh;
@@ -96,7 +104,11 @@ export function cityMaterial(T, defines = {}) {
             float g=smoothstep(px,-px,d+.06); float fr=smoothstep(px,-px,d)-g;
             // szprosy
             if(st!=2&&st!=3){ float m=abs(p.x)-.028; if(!shop&&st!=4) m=min(m,abs(p.y-hw.y*.32)-.028); if(st==4) m=abs(p.x-hw.x*.3)-.03; float mm=smoothstep(px,-px,m)*g; g-=mm; fr+=mm; }
-            float near=smoothstep(95.,55.,dist);
+            #ifdef LITE
+            float near=0.;
+            #else
+            float near=uQ<.5?0.:uQ<1.5?smoothstep(46.,28.,dist):smoothstep(95.,55.,dist); // wnętrza za szybą: niska wcale, średnia tylko z bliska
+            #endif
             // opaska i nadproże
             float sur=(smoothstep(px,-px,d-trim)-smoothstep(px,-px,d))*step(.001,trim);
             float lint=0.; if(st==0||st==5){ lint=smoothstep(px,-px,sdB(p-vec2(0.,hw.y+.36),vec2(hw.x+.3,.09))); float sill=smoothstep(px,-px,sdB(p+vec2(0.,hw.y+.14),vec2(hw.x+.24,.07))); lint=shop?0.:max(lint,sill); }
@@ -185,13 +197,19 @@ export function surfaceMaterial(T) {
       #ifdef HOLE
       ${PIT_E}
       #endif
+      uniform sampler2D uPud;
+      #ifdef LITE
+      #define TXD 34.
+      #else
+      #define TXD (uQ<1.5?44.:72.)
+      #endif
       float lb; float fb(vec2 p,float k){ return textureLod(uFb,p/32.,max(lb+k,0.)).r; } // k = log2 skali wzoru
       void main(){
         vec3 N=normalize(vN),V=normalize(cameraPosition-vW); int t=int(vT+.5); float dist=length(cameraPosition-vW);
         bool vert=abs(N.y)<.5; vec2 uv=vert?vec2(dot(vW.xz,vec2(N.z,-N.x)),vW.y):vW.xz; vec2 dx=dFdx(uv),dy=dFdy(uv); lb=.5*log2(max(dot(dx,dx),dot(dy,dy))+1e-9)+4.;
         vec4 a,b; vec2 q;
         Surf s; s.emi=vec3(0.); s.metal=0.; s.spec=1.; float hgt=.5,pudK=1.;
-        #define TX(A,B,R) q=uv/R; a=textureGrad(A,q,dx/R,dy/R); b=dist<72.?textureGrad(B,q,dx/R,dy/R):vec4(.5,.5,.72,.9);
+        #define TX(A,B,R) q=uv/R; a=textureGrad(A,q,dx/R,dy/R); b=dist<TXD?textureGrad(B,q,dx/R,dy/R):vec4(.5,.5,.72,.9);
         if(t==0||t==1||t==2||t==8){ TX(aA,aB,2.) }
         else if(t==3){ TX(cA,cB,1.9) }
         else if(t==4||t==9){ TX(pA,pB,3.) }
@@ -199,7 +217,11 @@ export function surfaceMaterial(T) {
         vec3 tn=vec3(b.xy*2.-1.,1.); s.alb=a.rgb*vC; s.rough=b.z; s.ao=b.w; hgt=a.a;
         float big=fb(vW.xz*.11,-3.2);
         if(t==0){ // łaty i ślady kół
-          float pt=smoothstep(.56,.58,tnoise(floor(vW.xz*.18)+3.)); s.alb*=mix(1.,.72,pt)*(.75+.5*big); if(dist<18.+13.*uQ){ float cr=abs(fb(vW.xz*.42+fb(vW.xz*1.7,.8)*.35,-1.3)-.5),ck=smoothstep(.007,.0,cr)*smoothstep(.45,.6,tnoise(vW.xz*.09+5.)); s.alb*=1.-.75*ck; s.ao*=1.-.5*ck; hgt-=ck*.6; } }
+          float pt=smoothstep(.56,.58,tnoise(floor(vW.xz*.18)+3.)); s.alb*=mix(1.,.72,pt)*(.75+.5*big); 
+        #ifndef LITE
+        if(uQ>.5&&dist<18.+13.*uQ){ float cr=abs(fb(vW.xz*.42+fb(vW.xz*1.7,.8)*.35,-1.3)-.5),ck=smoothstep(.007,.0,cr)*smoothstep(.45,.6,tnoise(vW.xz*.09+5.)); s.alb*=1.-.75*ck; s.ao*=1.-.5*ck; hgt-=ck*.6; }
+        #endif
+        }
         else if(t==1){ float wr=smoothstep(.35,.62,a.a+.35*fb(vW.xz*2.2,1.1)); s.alb=mix(s.alb,vec3(.62,.61,.57)*vC,wr*.9); s.rough*=.8; tn.xy*=.5; }
         else if(t==2){ s.alb=vec3(.52,.5,.48); s.metal=1.; s.rough=.22; tn.xy*=.1; s.ao=1.; pudK=0.; }
         else if(t==5){ s.alb=vec3(.42,.41,.40)*(.75+.4*a.a+.2*big); s.rough=.6; tn.xy*=.5; }
@@ -211,7 +233,13 @@ export function surfaceMaterial(T) {
         else if(t==9){ s.alb*=.8; tn.xy*=1.6; pudK=0.; s.alb=mix(s.alb,vec3(.02,.035,.018),smoothstep(-.2,-1.3,vW.y+.25*big)); }
         float fd=smoothstep(110.,20.,dist); tn.xy*=fd;
         // kałuże: woda zbiera się w zagłębieniach, normalna się wygładza, szorstkość spada
-        float pk=pudK*step(.5,N.y),wetK=uWet*pk; float low=pk>0.?fbm(vW.xz*.16+7.3):0.; // ten sam wzór liczy fizyka (puddleAt), więc zostaje dokładny
+        float pk=pudK*step(.5,N.y),wetK=uWet*pk; 
+        #ifdef LITE
+        float low=pk>0.?textureLod(uPud,(vW.xz-uCityR.xy)*uCityR.zw,0.).r:0.; // te same kałuże, wypalone raz przy starcie
+        #else
+        float low=pk>0.?(uQ<1.5?textureLod(uPud,(vW.xz-uCityR.xy)*uCityR.zw,0.).r:fbm(vW.xz*.16+7.3)):0.;
+        #endif
+        // ten sam wzór liczy fizyka (puddleAt), więc zostaje dokładny
         float pud=smoothstep(${PUD[0]},${PUD[1]},low+(.5-hgt)*.16)*pk; float damp_=max(wetK*smoothstep(.25,.6,low+.15),smoothstep(${(PUD[0]-.09).toFixed(3)},${PUD[0]},low)*pk*.9);
         s.alb*=mix(1.,.55,damp_); s.rough=mix(s.rough,s.rough*.52,damp_);
         s.alb=mix(s.alb,s.alb*.55,pud); s.rough=mix(s.rough,.045,pud); s.ao=mix(s.ao,1.,pud*.8);
@@ -219,7 +247,11 @@ export function surfaceMaterial(T) {
         if(t==2) pud=0.;
         tn=normalize(tn); vec3 T=vert?normalize(vec3(N.z,0.,-N.x)):vec3(1,0,0),B=vert?vec3(0,1,0):vec3(0,0,1); s.n=normalize(T*tn.x+B*tn.y+N*tn.z);
         float k=max(wetK,max(pud,damp_*.6)*pk)*smoothstep(.7,.25,s.rough); if(vW.y>.5||t==2) k=0.; if(t==2) k=uWet*.8;
-        vec3 rf=vec3(0.); if(k>0.) rf=min(planar(vW,tn.xy*vec2(.09,.16)*mix(1.,.35,pud),max(s.rough-.03,0.)*mix(1.,.6,pud)),vec3(14.));
+        vec3 rf=vec3(0.); 
+        #ifdef LITE
+        k=0.;
+        #endif
+        if(k>0.) rf=min(planar(vW,tn.xy*vec2(.09,.16)*mix(1.,.35,pud),max(s.rough-.03,0.)*mix(1.,.6,pud)),vec3(14.));
         vec3 c=shade(s,vW,N,V,rf,k,0.);
         c=waterFx(c,s.alb,vW,N,1.);
         #ifdef HOLE
@@ -247,7 +279,13 @@ export function waterMaterial() {
         // odbicie: płaszczyzna lustra jest 1.1 m niżej, więc przesuwamy obraz pozorny
         vec3 vp=vW-V*26.; vec3 O=vec3(vp.x,-2.2-vp.y,vp.z); vec4 q=uReflM*vec4(O,1.); vec2 u=q.xy/q.w+n.xz*vec2(.35,.5)*.32;
         vec2 ed=smoothstep(vec2(0.),vec2(.05),u)*smoothstep(vec2(1.),vec2(.95),u);
-        vec3 R=reflect(-V,n); R.y=abs(R.y); vec3 sky=envSpec(R,.12,1.); vec3 rf=mix(sky,textureLod(uRefl,clamp(u,0.,1.),.8+min(dist*.01,2.)).rgb,ed.x*ed.y);
+        vec3 R=reflect(-V,n); R.y=abs(R.y); vec3 sky=envSpec(R,.12,1.); 
+        #ifdef LITE
+        vec3 rf=sky;
+        #else
+        vec3 rf=mix(sky,textureLod(uRefl,clamp(u,0.,1.),.8+min(dist*.01,2.)).rgb,ed.x*ed.y);
+        #endif
+       
         float sh=sunShadow(vW,vec3(0,1,0)); vec3 H=normalize(V+uSunDir); float g=min(ggx(max(dot(n,H),0.),.012+dist*.00004)*.25,22.);
         vec3 deep=vec3(.006,.03,.038)*(envDiff(vec3(0,1,0))*2.2+uSunCol*.10*sh); vec3 sss=vec3(.01,.09,.075)*max(h0-1.05,0.)*(uHor+uSunCol*.12*sh);
         float alpha=1.-exp(-d*.62); float foam=smoothstep(.22,.0,d-.12*vnoise(vW.xz*3.+uTime))*step(lc.y,111.)*step(90.,lc.y);
@@ -306,6 +344,15 @@ export function skyMaterial() {
         oCol=vec4(min(c,vec3(40.)),1.); }`, uniforms: { uCloud: G.uCloud || (G.uCloud = { value: new THREE.Vector4(.42, .8, 1, 0) }) },
   });
 }
+// plac do testów: jednolita szarość, cień motocykla i cienka siatka co 5 m, żeby było czuć prędkość
+const GREY = 'const vec3 GREY=vec3(.30);';
+export const playSky = () => mat({ side: THREE.BackSide, depthWrite: false, vertexShader: 'void main(){ vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position=p.xyww; }', fragmentShader: OUT + GREY + 'void main(){ oCol=vec4(GREY,1.); }' });
+export const playFloor = () => mat({ vertexShader: VERT_COMMON + 'out vec3 vW; void main(){ vec4 w=wpos(); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
+  fragmentShader: COMMON + OUT + GREY + PIT_E + `in vec3 vW;
+    float grid(vec2 p,float s,float w){ vec2 q=p/s,f=fwidth(q),h=max(vec2(w/s),f),a=smoothstep(h+f*.5,h-f*.5,abs(fract(q-.5)-.5)*2.)*min(vec2(w/s)/h,1.); return max(a.x,a.y); }
+    void main(){ if(uPit.w>.01){ vec2 d=vW.xz-uPit.xz; if(length(d)<uPit.w*pitE(d)) discard; }
+      float z=distance(vW,cameraPosition),sh=sunShadow(vW,vec3(0.,1.,0.)); vec3 c=GREY*mix(.34,1.,mix(1.,sh,smoothstep(60.,30.,z)));
+      float g=max(grid(vW.xz,5.,.05)*.22,grid(vW.xz,25.,.05)*.34)*smoothstep(260.,20.,z); c*=1.-g; oCol=vec4(c,1.); }` });
 export function hillMaterial() {
   return mat({
     vertexShader: `in vec3 aCol; out vec3 vW,vN,vC; void main(){ vW=(modelMatrix*vec4(position,1.)).xyz; vN=normal; vC=aCol; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
@@ -597,7 +644,13 @@ export function skidMaterial() {
 export function puffMaterial() {
   return mat({ transparent: true, depthWrite: false,
     vertexShader: `in vec4 iP; in vec4 iQ; out vec2 vU; out float vA,vK; out vec3 vW; void main(){ vec3 R=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),U=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); float c=cos(iQ.y),s=sin(iQ.y); vec2 p=mat2(c,s,-s,c)*position.xy; vW=iP.xyz+(R*p.x+U*p.y)*iP.w; vU=position.xy; vA=iQ.x; vK=iQ.z; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
-    fragmentShader: COMMON + OUT + `in vec2 vU; in float vA,vK; in vec3 vW; void main(){ float r=length(vU); float n=fbm(vU*1.9+vK*37.); float a=smoothstep(1.,.1,r+(n-.5)*.9)*vA; if(a<.004) discard; vec4 cm=cityMap(vW,vec3(0.)); vec3 V=normalize(cameraPosition-vW); float ph=.35+1.4*pow(max(dot(-V,uSunDir),0.),4.);
+    fragmentShader: COMMON + OUT + `in vec2 vU; in float vA,vK; in vec3 vW; void main(){ float r=length(vU); 
+      #ifdef LITE
+      float n=tnoise(vU*2.4+vK*37.)*.7+.12;
+      #else
+      float n=fbm(vU*1.9+vK*37.);
+      #endif
+      float a=smoothstep(1.,.1,r+(n-.5)*.9)*vA; if(a<.004) discard; vec4 cm=cityMap(vW,vec3(0.)); vec3 V=normalize(cameraPosition-vW); float ph=.35+1.4*pow(max(dot(-V,uSunDir),0.),4.);
       vec3 L=vW-uHeadP; vec3 c=(uPit.w>.01?pitLight(vW,vec3(0.,-.4,0.))*.55:vec3(0.))+envDiff(vec3(0,1,0))*cm.a*.75+cm.rgb*uLamp*.4+uSunCol*.16*ph*sunShadow(vW,vec3(0,1,0))+uTailC*.3/(.4+dot(vW-uTailP,vW-uTailP)); oCol=vec4(c*(.75+.4*n),a); }` });
 }
 
@@ -654,4 +707,12 @@ export function decalMaterial(tex) {
     vertexShader: `in vec2 aK; out vec3 vW,vN; out vec2 vUv; flat out vec2 vK; void main(){ vW=position; vN=normal; vUv=uv; vK=aK; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
     fragmentShader: COMMON + OUT + `in vec3 vW,vN; in vec2 vUv; flat in vec2 vK; uniform sampler2D tD; void main(){ vec4 t=texture(tD,vUv); if(abs(vW.y-uPit.y)<.6&&distance(vW.xz,uPit.xz)<uPit.w*1.15) discard; float d=length(cameraPosition-vW),a=t.a*vK.x*smoothstep(110.,70.,d); if(a<.01) discard; vec3 V=normalize(cameraPosition-vW),N=normalize(vN);
       Surf s; s.alb=t.rgb/max(t.a,.02); s.alb*=s.alb; s.n=N; s.emi=vec3(0.); s.rough=mix(.85,.35,uWet*step(.5,N.y)); s.metal=0.; s.ao=1.; s.spec=vK.y; oCol=vec4(shade(s,vW,N,V,vec3(0.),0.,0.),a); }` });
+}
+
+export { mat as makeMat, OUT }; // dla js/delivery.js
+
+// kałuże wypalone do tekstury obejmującej miasto (ten sam wzór co puddleAt), żeby jezdnia nie liczyła szumu w każdym pikselu
+export function bakePuddles(r) {
+  const R = G.uCityR.value, W = LITE ? 1024 : 2048, H = LITE ? 768 : 1536, t = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), sc = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { ...G }, depthTest: false, vertexShader: 'out vec2 v; void main(){ v=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: COMMON + OUT + 'in vec2 v; void main(){ oCol=vec4(fbm((v/uCityR.zw+uCityR.xy)*.16+7.3)); }' }));
+  q.frustumCulled = false; sc.add(q); const o = r.getRenderTarget(); r.setRenderTarget(t); r.render(sc, new THREE.Camera()); r.setRenderTarget(o); q.geometry.dispose(); q.material.dispose(); G.uPud.value = t.texture; return R;
 }

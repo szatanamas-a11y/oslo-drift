@@ -57,10 +57,11 @@ export function buildTraffic(C, paint, scene, nCars = 16) {
   const gE = tramGeo(true), gM = tramGeo(false), tm = trams.map(() => [gE, gM, gM, gE].map(g => { const m = new THREE.Mesh(g, paint); scene.add(m); return m; }));
   const dyn = world.dyn, mkBox = (o, x, z, yaw, hl, hw, vx, vz, top) => { const f = [Math.sin(yaw), Math.cos(yaw)], r = [f[1], -f[0]]; o.cx = x; o.cz = z; o.vx = vx; o.vz = vz; o.top = top; o.pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + f[0] * b * hl + r[0] * a * hw, z + f[1] * b * hl + r[1] * a * hw]); const p = o.pts, ar = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]); if (ar < 0) p.reverse(); o.nrm = p.map((a, i) => { const b = p[(i + 1) % 4], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; }); return o; };
 
-  const clock = C.clock = { value: 0 };
+  const clock = C.clock = { value: 0 }, api = { lim: 1e9 }; // lim: ile aut jeździ przy danej jakości
   function update(dt, bike) {
     dyn.length = 0; clock.value = (clock.value + dt) % 3600;
     cars.forEach((c, i) => {
+      { const far = Math.hypot(c.x - bike.x, c.z - bike.z) > 110; if (far) c.off = i >= api.lim; if (c.off) { if (!c.gone) { c.gone = true; c.x = c.z = 1e6; O.scale.setScalar(0); O.updateMatrix(); for (const m of live) m.setMatrixAt(i, O.matrix); } return; } if (c.gone) { c.gone = false; lane(c, c.s, t1); if (Math.hypot(t1.x - bike.x, t1.z - bike.z) < 110) { c.gone = true; return; } } }
       lane(c, c.s, t1); let tgt = c.top; const L = t1.L, left = L - c.s;
       if (left < 26) tgt = Math.min(tgt, 5.2);
       const f = [Math.sin(c.yaw), Math.cos(c.yaw)];
@@ -87,5 +88,5 @@ export function buildTraffic(C, paint, scene, nCars = 16) {
       tm[i].forEach((m, k) => { const s0 = t.s * total - t.dir * k * 8.95, a = at(s0 + 4.3 * t.dir, off), b = at(s0 - 4.3 * t.dir, off); const yaw = Math.atan2(a[0] - b[0], a[1] - b[1]); m.position.set((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2); m.rotation.y = k === 3 ? yaw + Math.PI : yaw; dyn.push(mkBox(m.box ||= {}, m.position.x, m.position.z, yaw, 4.5, 1.27, Math.sin(yaw) * t.v, Math.cos(yaw) * t.v, 3.4)); });
     });
   }
-  return { update, parked, live, cars, tm };
+  Object.assign(api, { update, parked, live, cars, tm }); return api;
 }
