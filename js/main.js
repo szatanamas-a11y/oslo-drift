@@ -20,6 +20,7 @@ import { clockFace } from './clock.js';
 import { Delivery } from './delivery.js';
 import { decals, decalTexture } from './decals.js';
 import { Sound } from './audio.js';
+import { Music } from './music.js';
 import { Haptics } from './haptics.js';
 import { PLAY, LIGHT, buildPlay } from './play.js';
 import { LITE, setLite } from './lite.js';
@@ -191,12 +192,12 @@ async function boot() {
   $('fs').onclick = async () => { fsOn = !fsOn; store.set('fs', fsOn); showFs(); if (fsOn) goFs(); else try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch { } };
 
   // ---------- stan gry ----------
-  let crash = null, hell = null, jam = 0, playing = false, started = false, fade = 0, sink = 0, t = 0, last = 0, safe = null, street = '', cue = 0;
+  let music = null, crash = null, hell = null, jam = 0, playing = false, started = false, fade = 0, sink = 0, t = 0, last = 0, safe = null, street = '', cue = 0;
   const wake = () => { hell?.end(); if (crash?.on) { crash.end(); for (const k of ['pad', 'hud']) $(k).classList.remove('off'); } if (crash) crash.out = 0, crash.splash = false; }; const spawn = () => { wake(); const a = C.node(4, NZ), b = C.node(5, NZ), y = Math.atan2(b[0] - a[0], b[1] - a[1]), l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; phys.reset(a[0] + (b[0] - a[0]) * .3 + nx * 3.4, a[1] + (b[1] - a[1]) * .3 + nz * 3.4, y); chase.reset(); }; spawn();
   const respawn = () => { wake(); if (!safe) return spawn(); if (PLAY) { phys.reset(...safe); chase.reset(); return; } let bd = 1e9, q = null; for (const e of C.edges) for (let s = .25; s < .8; s += .25) { const x = e.A[0] + (e.B[0] - e.A[0]) * s, z = e.A[1] + (e.B[1] - e.A[1]) * s, d = Math.hypot(x - safe[0], z - safe[1]); if (d < bd) { bd = d; q = [x, z, Math.atan2(e.t[0], e.t[1])]; } } if (Math.cos(q[2] - safe[2]) < 0) q[2] += Math.PI; phys.reset(...q); chase.reset(); };
   $('snd').textContent = 'Dźwięk: ' + (snd.on ? 'tak' : 'nie'); $('snd').onclick = () => { snd.on = !snd.on; store.set('sound', snd.on); $('snd').textContent = 'Dźwięk: ' + (snd.on ? 'tak' : 'nie'); };
   const hap = new Haptics(store.get('hap', true), coarse), hb = $('hap'); hb.hidden = !hap.ok; const showH = () => hb.textContent = 'Wibracje: ' + (hap.on ? 'tak' : 'nie'); showH(); hb.onclick = () => { hap.on = !hap.on; store.set('hap', hap.on); showH(); hap.hit(40, .7); };
-  function play() { goFs(); if (!started) { fade = 1; chase.reset(); } started = playing = true; cast(); document.body.className = 'play'; snd.start(); last = 0; $('go').textContent = 'Jedź dalej'; }
+  function play() { goFs(); if (!started) { fade = 1; chase.reset(); } started = playing = true; cast(); document.body.className = 'play'; snd.start(); music.start(); last = 0; $('go').textContent = 'Jedź dalej'; }
   let fpsA = 0; function pause() { if (fpsA) $('fps').textContent = ` · ${Math.round(1 / fpsA)} kl./s, obraz ${tier + 1}/4, ${pipe.W}×${pipe.H}`; playing = false; document.body.className = 'menu started'; release(); }
   // ---------- test płynności na tym telefonie: ile naprawdę kosztuje każda część klatki ----------
   $('bench').onclick = async () => {
@@ -233,6 +234,7 @@ async function boot() {
   }
   // ---------- dostawy ----------
   let sayT = 0; const say = m => { const e = $('say'); e.textContent = m; e.classList.add('on'); sayT = 1.7; };
+  music = new Music(store.get('music', true), { say, change() { const m = music; if (!m) return; store.set('music', m.on); $('mus').textContent = 'Muzyka: ' + (m.bad ? 'zły plik' : !m.has ? 'wybierz plik' : m.on ? 'tak' : 'nie'); $('song').hidden = !m.has || m.on; } }); music.change(); $('mus').onclick = () => music.toggle(); $('song').onclick = () => music.pick();
   const jobs = PLAY ? null : new Delivery(scene, C, { say, sound(d) { snd.ding(d); hap.hit([45, 70, 25, 120][d], [.6, .9, .4, 1][d]); } }); if (jobs) jobs.cam = chase; jobs?.reset(); $('job').hidden = !jobs; let jobS = '';
   const jobClock = clockFace($('clock'));
   const jobHud = dt => { if (sayT > 0 && (sayT -= dt) <= 0) $('say').classList.remove('on'); if (!jobs) return; const h = duo?.on ? duo.hud() : jobs.hud(), k = JSON.stringify(h); if (k === jobS) return; jobS = k; $('job').className = h.race ? 'race' : h.drop ? 'drop' : ''; $('jobt').textContent = h.txt; $('jobd').textContent = h.go ? h.d + ' m' : ''; $('jobc').textContent = h.race ? h.sub : h.done ? `Dostawy ${h.done} · ${h.cash} kr` : ''; [...$('jobn').children].forEach((e, i) => e.classList.toggle('f', i < h.n)); };
@@ -327,7 +329,7 @@ async function boot() {
     begin(p) { wake(); sink = jam = 0; reaper.reset(); reaper.cool = 0; phys.reset(...p); safe = [...p]; chase.reset(); play(); fade = 1; cast(); }, stop() { if (playing) pause(); }, leave() { $('swap').onclick(); } });
     $('quitduo').onclick = () => duo.quit(); }
   window.__back = () => { if (!playing) return false; pause(); return true; };
-  window.__game = { get duo() { return duo; }, jobs, contrail, crash, hell, wreck, reaper, snd, get playing() { return playing; }, stage3, hap, get bike() { return bike; }, choose, RIDES, phys, chase, inp, keys, C, G, pipe, cam, traffic, renderer, TIMES, setTime, play, step(n, d = 1 / 60) { for (let i = 0; i < n; i++) { t += d; sim(d); } }, draw: () => { draw(1 / 60); hud(1); }, setTier: k => { tier = k; auto = k; pipe.setTier(k); }, get tier() { return tier; }, setCam: (p, l, f = 45) => { cam.position.set(...p); cam.up.set(0, 1, 0); cam.lookAt(...l); cam.fov = f; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); focus.set(...l); renderer.info.reset(); pipe.render(cam, focus, { speed: 0, fade: 0, sh: started ? 0 : 5 }); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
+  window.__game = { get music() { return music; }, get duo() { return duo; }, jobs, contrail, crash, hell, wreck, reaper, snd, get playing() { return playing; }, stage3, hap, get bike() { return bike; }, choose, RIDES, phys, chase, inp, keys, C, G, pipe, cam, traffic, renderer, TIMES, setTime, play, step(n, d = 1 / 60) { for (let i = 0; i < n; i++) { t += d; sim(d); } }, draw: () => { draw(1 / 60); hud(1); }, setTier: k => { tier = k; auto = k; pipe.setTier(k); }, get tier() { return tier; }, setCam: (p, l, f = 45) => { cam.position.set(...p); cam.up.set(0, 1, 0); cam.lookAt(...l); cam.fov = f; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); focus.set(...l); renderer.info.reset(); pipe.render(cam, focus, { speed: 0, fade: 0, sh: started ? 0 : 5 }); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }
 function fail(m) { document.body.className = 'load'; $('loadtxt').textContent = m; $('bar').parentElement.style.display = 'none'; }
 addEventListener('error', e => { if (document.body.className === 'load') fail('Gra nie wystartowała: ' + e.message); });
