@@ -145,10 +145,10 @@ async function boot() {
   }
 
   // ---------- pora dnia ----------
-  let time = store.get('time', 'dusk'); if (!TIMES[time]) time = 'dusk';
+  let time = store.get('time2', 'night'); if (!TIMES[time]) time = 'night';
   function setTime(k) {
     time = k; const t = TIMES[k], c = (u, v) => G[u].value.setRGB(...v, THREE.LinearSRGBColorSpace); G.uSunDir.value.set(...t.sun).normalize(); c('uSunCol', t.col); c('uZen', t.zen); c('uHor', t.hor); c('uGlow', t.glow); c('uGnd', t.gnd); c('uRim', t.rim);
-    G.uLamp.value = t.lamp; G.uLit.value = t.lit; G.uWet.value = t.wet; G.uCloud.value.set(...t.cloud); G.uHeadC.value.setRGB(1, .93, .82, THREE.LinearSRGBColorSpace).multiplyScalar(t.head); pipe.u.uFog.value.set(...t.fog); pipe.mFinal.uniforms.uExp.value = t.exp; pipe.dirtyFar = true; Mt.bakeSky(); store.set('time', k);
+    G.uLamp.value = t.lamp; G.uLit.value = t.lit; G.uWet.value = t.wet; G.uCloud.value.set(...t.cloud); G.uHeadC.value.setRGB(1, .93, .82, THREE.LinearSRGBColorSpace).multiplyScalar(t.head); pipe.u.uFog.value.set(...t.fog); pipe.mFinal.uniforms.uExp.value = t.exp; pipe.dirtyFar = true; Mt.bakeSky(); store.set('time2', k);
     document.querySelectorAll('#times button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === k));
   }
   $('times').innerHTML = Object.entries(TIMES).map(([k, t]) => `<button data-t="${k}">${t.label}</button>`).join(''); $('times').onclick = e => { const k = e.target.dataset.t; if (k) { setTime(k); sunNow(); } }; setTime(time);
