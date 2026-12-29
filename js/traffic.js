@@ -40,8 +40,8 @@ function tramGeo(end) {
 }
 
 export function buildTraffic(C, paint, scene, nCars = 16) {
-  const gA = carGeo(false), gB = carGeo(true), lA = carGeo(false, true), lB = carGeo(true, true), world = C.world, rnd = Math.random, col = new THREE.Color(), O = new THREE.Object3D();
-  const groups = new Map(); C.parked.forEach(p => { const k = Math.floor(p[0] / 90) + ',' + Math.floor(p[1] / 90) + (p[4] < .22 ? 'v' : 'c'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); });
+  const gA = carGeo(false), gB = carGeo(true), lA = carGeo(false, true), lB = carGeo(true, true), world = C.world, col = new THREE.Color(), O = new THREE.Object3D();
+  let rnd = Math.random; const groups = new Map(); C.parked.forEach(p => { const k = Math.floor(p[0] / 90) + ',' + Math.floor(p[1] / 90) + (p[4] < .22 ? 'v' : 'c'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); });
   const parked = [];
   for (const [k, l] of groups) { const m = new THREE.InstancedMesh(k.endsWith('v') ? gB : gA, paint, l.length); l.forEach((p, i) => { O.position.set(p[0], 0, p[1]); O.rotation.set(0, p[2], 0); O.updateMatrix(); m.setMatrixAt(i, O.matrix); m.setColorAt(i, col.setRGB(...p[3])); }); m.computeBoundingSphere(); m.userData.lod = k.endsWith('v') ? [gB, lB] : [gA, lA]; scene.add(m); parked.push(m); C.vis?.add(m, l); }
   const adj = new Map(), key = n => n + ''; for (const e of C.edges) for (const [a, b] of [[e.a, e.b], [e.b, e.a]]) { if (!adj.has(key(a))) adj.set(key(a), []); adj.get(key(a)).push({ to: b, e }); }
@@ -58,15 +58,26 @@ export function buildTraffic(C, paint, scene, nCars = 16) {
   const dyn = world.dyn, mkBox = (o, x, z, yaw, hl, hw, vx, vz, top) => { const f = [Math.sin(yaw), Math.cos(yaw)], r = [f[1], -f[0]]; o.cx = x; o.cz = z; o.vx = vx; o.vz = vz; o.top = top; o.pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + f[0] * b * hl + r[0] * a * hw, z + f[1] * b * hl + r[1] * a * hw]); const p = o.pts, ar = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]); if (ar < 0) p.reverse(); o.nrm = p.map((a, i) => { const b = p[(i + 1) % 4], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; }); return o; };
 
   const clock = C.clock = { value: 0 }, api = { lim: 1e9 }; // lim: ile aut jeździ przy danej jakości
+  // Wyścig we dwoje: ten sam los, te same kroki i wspólny zegar dają na obu telefonach identyczny ruch. Auta nie widzą wtedy graczy ani pieszych.
+  let sync = null; const FAR = { x: 1e7, z: 1e7 }, RACE_CARS = Math.min(10, nCars);
+  api.race = o => { sync = o ? { now: o.now, n: 0 } : null; rnd = Math.random; if (!o) return; let s = o.seed % 2147483646 + 1; rnd = () => (s = s * 16807 % 2147483647) / 2147483647; clock.value = 0;
+    cars.forEach((c, i) => { const e = C.edges[(i * 7 + 3) % C.edges.length], f = i % 2; Object.assign(c, { a: f ? e.a : e.b, b: f ? e.b : e.a, e, s: e.L * .5, v: 0, next: null, x: 0, z: 0, yaw: 0, wait: 0, held: false, top: i < RACE_CARS ? 9 + rnd() * 4 : 10, off: false, gone: false }); });
+    trams.forEach((t, i) => { t.s = i * .5; t.v = 7.5; }); step(0, FAR); };
   function update(dt, bike) {
+    if (!sync) return step(dt, bike); const t = Math.max(0, sync.now()), n = Math.floor(t * 60); for (let k = Math.min(n - sync.n, 7200); k > 0; k--) step(1 / 60, FAR); sync.n = Math.max(sync.n, n);
+    const r = cl01(t * 60 - n) / 60; cars.forEach((c, i) => { if (c.off || c.gone) return; O.position.set(c.x + Math.sin(c.yaw) * c.v * r, 0, c.z + Math.cos(c.yaw) * c.v * r); O.rotation.set(0, c.yaw, 0); O.scale.setScalar(1); O.updateMatrix(); live[c.van ? 1 : 0].setMatrixAt(i, O.matrix); });
+    trams.forEach((t, i) => tm[i].forEach((m, k) => { const v = t.v * r, y = m.box.yaw; m.position.set(m.box.cx + Math.sin(y) * v, 0, m.box.cz + Math.cos(y) * v); }));
+  }
+  const cl01 = v => Math.min(1, Math.max(0, v));
+  function step(dt, bike) {
     dyn.length = 0; clock.value = (clock.value + dt) % 3600;
     cars.forEach((c, i) => {
-      { const far = Math.hypot(c.x - bike.x, c.z - bike.z) > 110; if (far) c.off = i >= api.lim; if (c.off) { if (!c.gone) { c.gone = true; c.x = c.z = 1e6; O.scale.setScalar(0); O.updateMatrix(); for (const m of live) m.setMatrixAt(i, O.matrix); } return; } if (c.gone) { c.gone = false; lane(c, c.s, t1); if (Math.hypot(t1.x - bike.x, t1.z - bike.z) < 110) { c.gone = true; return; } } }
+      { const far = Math.hypot(c.x - bike.x, c.z - bike.z) > 110; if (sync) c.off = i >= RACE_CARS; else if (far) c.off = i >= api.lim; if (c.off) { if (!c.gone) { c.gone = true; c.x = c.z = 1e6; O.scale.setScalar(0); O.updateMatrix(); for (const m of live) m.setMatrixAt(i, O.matrix); } return; } if (c.gone) { c.gone = false; lane(c, c.s, t1); if (!sync && Math.hypot(t1.x - bike.x, t1.z - bike.z) < 110) { c.gone = true; return; } } }
       lane(c, c.s, t1); let tgt = c.top; const L = t1.L, left = L - c.s;
       if (left < 26) tgt = Math.min(tgt, 5.2);
       const f = [Math.sin(c.yaw), Math.cos(c.yaw)];
       const ahead = (x, z, m) => { const dx = x - c.x, dz = z - c.z, a = dx * f[0] + dz * f[1], b = Math.abs(dx * f[1] - dz * f[0]); if (a > 0 && a < m && b < 2.1) tgt = Math.min(tgt, Math.max(0, (a - 6.2) * .9)); };
-      ahead(bike.x, bike.z, 20); if (world.peds) for (const q of world.peds) if (Math.abs(q.x - c.x) < 18 && Math.abs(q.z - c.z) < 18) ahead(q.x, q.z, 15); for (const o of cars) if (o !== c) { const dot = Math.sin(o.yaw) * f[0] + Math.cos(o.yaw) * f[1]; if (dot > .3 || i > cars.indexOf(o)) ahead(o.x, o.z, 15); } for (const t of tm) for (const m of t) ahead(m.position.x, m.position.z, 16);
+      ahead(bike.x, bike.z, 20); if (world.peds && !sync) for (const q of world.peds) if (Math.abs(q.x - c.x) < 18 && Math.abs(q.z - c.z) < 18) ahead(q.x, q.z, 15); for (const o of cars) if (o !== c) { const dot = Math.sin(o.yaw) * f[0] + Math.cos(o.yaw) * f[1]; if (dot > .3 || i > cars.indexOf(o)) ahead(o.x, o.z, 15); } for (const t of tm) for (const m of t) if (m.box) ahead(m.box.cx, m.box.cz, 16);
       c.wait = tgt < .4 ? (c.wait || 0) + dt : 0; if (c.wait > 6 && !c.held) tgt = 3;
       // światła: na czerwonym staje przed linią, na żółtym tylko, jeśli zdąży; auta za nim też czekają
       const off = C.sig?.get(key(c.b)); c.held = false; if (off !== undefined) { const ph = phase(clock.value, off, c.e.row !== undefined ? 0 : 1), d = left - ((key(c.b) === key(c.e.b) ? c.e.c1 : c.e.c0) + 2.9); if (ph && d > -1.2 && d < 26 && !(ph === 1 && d < c.v * .8)) { tgt = Math.min(tgt, Math.max(0, d * .8)); c.held = true; } }
@@ -85,7 +96,7 @@ export function buildTraffic(C, paint, scene, nCars = 16) {
     }); live.forEach(m => m.instanceMatrix.needsUpdate = true);
     trams.forEach((t, i) => {
       const off = 1.75 * t.dir, H = at(t.s * total + t.dir * 7, off), D = Math.hypot(H[0] - bike.x, H[1] - bike.z), J = at(t.s * total, off), ah = (bike.x - J[0]) * (H[0] - J[0]) + (bike.z - J[1]) * (H[1] - J[1]) > 0; const tg = D < 14 && ah ? 0 : 8; t.v += Math.max(-5 * dt, Math.min(1.2 * dt, tg - t.v)); t.s = (t.s + t.dir * t.v * dt / total + 1) % 1;
-      tm[i].forEach((m, k) => { const s0 = t.s * total - t.dir * k * 8.95, a = at(s0 + 4.3 * t.dir, off), b = at(s0 - 4.3 * t.dir, off); const yaw = Math.atan2(a[0] - b[0], a[1] - b[1]); m.position.set((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2); m.rotation.y = k === 3 ? yaw + Math.PI : yaw; dyn.push(mkBox(m.box ||= {}, m.position.x, m.position.z, yaw, 4.5, 1.27, Math.sin(yaw) * t.v, Math.cos(yaw) * t.v, 3.4)); });
+      tm[i].forEach((m, k) => { const s0 = t.s * total - t.dir * k * 8.95, a = at(s0 + 4.3 * t.dir, off), b = at(s0 - 4.3 * t.dir, off); const yaw = Math.atan2(a[0] - b[0], a[1] - b[1]); m.position.set((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2); m.rotation.y = k === 3 ? yaw + Math.PI : yaw; dyn.push(mkBox(m.box ||= {}, m.position.x, m.position.z, yaw, 4.5, 1.27, Math.sin(yaw) * t.v, Math.cos(yaw) * t.v, 3.4)); m.box.yaw = yaw; });
     });
   }
   Object.assign(api, { update, parked, live, cars, tm }); return api;

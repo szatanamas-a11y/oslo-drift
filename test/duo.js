@@ -1,0 +1,21 @@
+// Kierowca testowy do wyścigu we dwoje: jedzie po torze przez udawanego pada. Wczytaj w obu oknach: import('/test/duo.js')
+const g = window.__game, cl = (v, a, b) => Math.min(b, Math.max(a, v)), pad = { connected: true, axes: [0, 0], buttons: Array.from({ length: 16 }, () => ({ value: 0 })) };
+window.__bot = (vmax = 24) => {
+  navigator.getGamepads = () => [pad]; clearInterval(window.__bi); const log = window.__log = { crash: 0, min: 1e9, jump: 0, n: 0, big: 0, err: [] }; let was = false, px = null, stuck = 0;
+  const V = d0 => { const r = d0.riv, u = r.update; if (r.hooked) return; r.hooked = 1; let q = null; r.update = function (dt) { u.call(r, dt); const n = performance.now(); if (r.on && !r.down) { if (q && n - q[2] > 4) { const v = Math.hypot(r.p.x - q[0], r.p.z - q[1]) / ((n - q[2]) / 1000), x = v - r.p.speed, L = window.__log; L.f = (L.f || 0) + 1; if (Math.abs(x) > 6) L.odd = (L.odd || 0) + 1; L.worst = Math.max(L.worst || 0, Math.min(x, 999)); q = null; } q = q || [r.p.x, r.p.z, n]; } else q = null; }; }; V(g.duo);
+  window.__bi = setInterval(() => {
+    const d = g.duo, R = d.race, p = g.phys; pad.axes[0] = 0; pad.buttons[7].value = pad.buttons[6].value = 0; if (!R) { px = null; return; }
+    const c = !!g.crash.on; if (c && !was) log.crash++; was = c; if (c) { pad.buttons[7].value = performance.now() % 600 < 300 ? 1 : 0; return; }
+    const q = d.riv.p; if (d.riv.on) { const now = performance.now(); if (px) { const v = Math.hypot(q.x - px[0], q.z - px[1]) / ((now - px[2]) / 1000); log.n++; if (v > q.speed * 1.6 + 8) log.jump++; log.big = Math.max(log.big, v - q.speed); } px = [q.x, q.z, now]; log.min = Math.min(log.min, Math.hypot(q.x - p.x, q.z - p.z)); }
+    const { W, i } = R.way, at = m => { let k = i, s = 0; while (k < W.length - 1 && s < m) { s += Math.hypot(W[k + 1][0] - W[k][0], W[k + 1][1] - W[k][1]); k++; } return W[k]; }, A = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]), wr = a => Math.atan2(Math.sin(a), Math.cos(a));
+    const n = R.way.off > 12 ? at(12) : at(6 + p.speed * .42), e = wr(Math.atan2(n[0] - p.x, n[1] - p.z) - p.yaw), bend = Math.max(...[10, 22, 36, 52].map(m => Math.abs(wr(A(at(m), at(m + 12)) - A(at(m - 9), at(m))) || 0))), v = Math.abs(e) > 1.2 ? 4 : cl(vmax * (1 - bend * .8), 8, vmax);
+    pad.axes[0] = cl(-e * 2.2, -1, 1); if (p.speed < v) pad.buttons[7].value = .8; else if (p.speed > v + 2) pad.buttons[6].value = .7;
+    stuck = p.speed < 1 && d.time > 2 ? stuck + 1 : 0; if (stuck > 60) { stuck = -80; } if (stuck < 0) { stuck++; pad.buttons[7].value = 0; pad.buttons[6].value = 1; }
+  }, 33);
+};
+window.__q = () => { const d = g.duo, R = d.race, L = d.L, r = v => Math.round(v * 10) / 10; return { t: R ? r(d.time) : null, st: L?.st, p2p: L?.direct, rtt: r(L?.rtt || 0), delay: r(d.riv.delay), s: R ? r(R.s) : 0, len: R ? r(R.len) : 0, gate: R ? R.gate + '/' + R.gates.length : '', gap: R ? r(d.gap()) : 0, hud: document.getElementById('job').innerText.replace(/\n/g, ' | '), me: [r(g.phys.x), r(g.phys.z), r(g.phys.kmh)], riv: d.riv.on ? [r(d.riv.p.x), r(d.riv.p.z)] : null, cars: g.traffic.cars.slice(0, 4).map(c => r(c.x) + ',' + r(c.z)).join(' '), head: d.head, sub: d.sub, wins: d.wins, log: window.__log, box: document.getElementById('duobox').className, hid: document.hidden }; };
+addEventListener('error', e => window.__log?.err.push(e.message)); addEventListener('unhandledrejection', e => window.__log?.err.push('' + e.reason));
+// karta w tle nie dostaje klatek, więc w teście grę napędza zegar; rysuje rzadko
+window.__drive = (every = 2500) => { window.__manual = true; clearInterval(window.__di); let l = performance.now(), d = l; window.__di = setInterval(() => { const n = performance.now(), dt = Math.min(.05, (n - l) / 1000); l = n; g.duo.pulse(); if (g.playing) g.step(1, dt); if (every && n - d > every) { d = n; g.draw(); } }, 16); };
+// trzecia osoba z tym samym kodem powinna dostać "pokój zajęty"
+window.__third = async code => { const { Link } = await import('/js/net.js'), k = 'oslodrift.pid', old = sessionStorage.getItem(k); sessionStorage.setItem(k, 12345); const L = new Link(code, false, { state() { }, move() { }, change() { } }); sessionStorage.setItem(k, old); await new Promise(r => setTimeout(r, 6000)); const o = { full: L.full, st: L.st }; L.close(); return o; };
