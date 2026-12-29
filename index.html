@@ -33,9 +33,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-he
 .hero b{font:900 clamp(64px,27cqh,150px)/.80 "Big Shoulders Display","Arial Narrow",Impact,sans-serif;letter-spacing:-.01em;text-transform:uppercase;color:#f4f1ea;text-shadow:0 3px 22px #0007}.hero.red b{color:#f0141e}
 .hero span{font-weight:700;font-size:17px;line-height:1.2;margin-top:9px;text-shadow:0 1px 6px #000b}.hero small{font-size:14px;line-height:1.25;opacity:.86;font-variant-numeric:tabular-nums;text-shadow:0 1px 6px #000b}.hero svg{height:30px;width:auto;margin-bottom:9px;filter:drop-shadow(0 1px 5px #0008)}
 #go{position:relative;z-index:1;background:var(--ink);color:#11150a;font-weight:700;font-size:20px;border-radius:14px;min-height:50px;width:min(190px,24cqw)}#go:active{transform:scale(.98)}
-#set{display:none;gap:10px;width:min(440px,100%)}.started #set{display:grid}.started .hero{display:none}.started #menu{align-content:center;background:#0d111499}.started #go{width:100%}
+#set{display:none;gap:10px;width:min(560px,100%)}.started #set{display:grid}.started .hero{display:none}.started #menu{align-content:center;background:#0d111499}.started #go{width:100%}
 #times{display:grid;grid-template-columns:repeat(3,1fr);background:#0d1114b8;border-radius:12px;padding:4px}#times button{border-radius:9px;font-size:16px}#times button[aria-pressed=true]{background:var(--ink);color:#15191c;font-weight:700}
-.row{display:flex;flex-wrap:wrap;gap:8px}.row button{flex:1 1 40%;background:#0d1114b8;border-radius:12px;font-size:15px;padding:0 8px}.row button[hidden]{display:none}
+.row{display:flex;flex-wrap:wrap;gap:8px}.row button{flex:1 1 30%;background:#0d1114b8;border-radius:12px;font-size:15px;padding:0 8px}.row button[hidden]{display:none}
 #dash{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:min(300px,calc(100cqw - 2*max(var(--r),var(--l)) - 436px));min-width:200px;opacity:.72;transition:opacity .25s}#dash.lim{opacity:1}
 #benchbox{display:none;position:absolute;inset:0;z-index:50;place-content:center;background:#0d1114;color:#f4f1ea;font:500 14px/1.5 ui-monospace,Menlo,monospace;white-space:pre;padding:12px}#dash svg{display:block;width:100%;height:auto;overflow:visible}#dash path{fill:none}#arc0{stroke:#ffffff33;stroke-width:4}#arcR{stroke:#ffffff70;stroke-width:4}#tick{stroke:#f4f1ea80;stroke-width:1.5}#rpm{stroke:#fff;stroke-width:5;stroke-dasharray:0 1000}
 #read{position:absolute;left:0;right:0;bottom:calc(var(--b)*.7 + 7px);display:flex;align-items:baseline;justify-content:center;line-height:1}#kmh{text-shadow:0 0 3px #000c,0 1px 8px #000a;font-size:32px;font-weight:700;line-height:.86;letter-spacing:-.03em;font-variant-numeric:tabular-nums}#unit{font-size:12px;width:44px;padding-left:5px}#gear{width:44px;padding-right:9px;text-align:right;font-size:17px;font-weight:700}
@@ -89,8 +89,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-he
   <button id="duo">Wyścig we dwoje</button>
   <div id="set">
     <div id="times" role="group" aria-label="Pora dnia"></div>
-    <div class="row"><button id="liteb"></button><button id="quality"></button><button id="snd"></button><button id="hap"></button><button id="fs"></button><button id="road">Wróć na drogę</button><button id="bench">Test płynności</button><button id="swap">Zmień postać</button><button id="quitduo">Opuść wyścig</button></div>
-    <p id="ver">Wersja 58, wyścig we dwoje<span id="fps"></span></p>
+    <div class="row"><button id="liteb"></button><button id="quality"></button><button id="snd"></button><button id="mus"></button><button id="song" hidden>Zmień piosenkę</button><button id="hap"></button><button id="fs"></button><button id="road">Wróć na drogę</button><button id="bench">Test płynności</button><button id="swap">Zmień postać</button><button id="quitduo">Opuść wyścig</button></div>
+    <p id="ver">Wersja 59, własna muzyka w tle<span id="fps"></span></p>
   </div>
 </div>
 <div id="duobox" hidden>
